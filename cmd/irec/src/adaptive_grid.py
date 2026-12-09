@@ -51,12 +51,6 @@ def reconstruct(gray: np.ndarray) -> np.ndarray:
     _draw(out[y0:y1, x0:x1], cells)
     return out
 
-# Пытается декодировать datamatrix на изображении, данные кода или None, если декодировать не удалось
-def try_decode(img: np.ndarray) -> bytes | None:
-    from pylibdmtx.pylibdmtx import decode
-    results = decode(img, timeout=500)
-    return results[0].data if results else None
-
 # Кадр (y0, y1, x0, x1) по крайним чёрным пикселям кода
 def _find_code_box(bw: np.ndarray) -> tuple[int, int, int, int] | None:
     black = (bw == 0).astype(np.uint8)
