@@ -30,3 +30,4 @@ cropped.png
 nn.png
 postprocessed.png
 raw.png
+cmd/irec/triton/model_repository
