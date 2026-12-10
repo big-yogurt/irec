@@ -49,8 +49,9 @@ def _credentials(tls: dict, base: str) -> grpc.ServerCredentials | None:
 async def serve(config_path: str | None = None) -> None:
     config_path = config_path or os.environ.get("IREC_CONFIG", "config.json")
     config = load_config(config_path)
-    if "TRITON_URL" in os.environ:
-        config["triton"]["url"] = os.environ["TRITON_URL"]
+    base = os.path.dirname(os.path.abspath(config_path))
+    if "MODEL_PATH" in os.environ:
+        config["model"]["path"] = os.environ["MODEL_PATH"]
 
     limit = config["limits"]["max_request_bytes"]
     max_msg = limit + 1024 * 1024
@@ -59,13 +60,13 @@ async def serve(config_path: str | None = None) -> None:
         ("grpc.max_send_message_length", max_msg),
     ])
     irec_pb2_grpc.add_IrecServicer_to_server(
-        IrecServicer(Pipeline(config)), server
+        IrecServicer(Pipeline(config, base)), server
     )
 
     host = config["server"]["host"]
     port = config["server"]["port"]
     addr = f"{host}:{port}"
-    creds = _credentials(config["tls"], os.path.dirname(os.path.abspath(config_path)))
+    creds = _credentials(config["tls"], base)
     if creds:
         server.add_secure_port(addr, creds)
     else:

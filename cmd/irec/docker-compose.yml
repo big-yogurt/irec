@@ -3,19 +3,14 @@ services:
     build: .
     ports:
       - "50051:50051"
-    environment:
-      TRITON_URL: triton:8001
     volumes:
       - ./certs:/irec/certs:ro
-    depends_on:
-      - triton
     restart: unless-stopped
-
-  triton:
-    image: nvcr.io/nvidia/tritonserver:26.11-py3
-    volumes:
-      - ./triton/model_repository:/models
-    command:
-      - tritonserver
-      - --model-repository=/models
-    restart: unless-stopped
+    # GPU (onnxruntime-gpu + NVIDIA Container Toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]

@@ -17,6 +17,7 @@ RUN python -m grpc_tools.protoc \
     src/irec.proto
 
 COPY src/ src/
+COPY model/ model/
 COPY config.json .
 
 CMD ["python", "-m", "src"]
