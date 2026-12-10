@@ -15,3 +15,7 @@ nn/
 venv/
 .idea
 .vscode/
+src/irec_pb2.py
+src/irec_pb2.pyi
+src/irec_pb2_grpc.py
+certs/

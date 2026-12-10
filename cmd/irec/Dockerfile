@@ -1,6 +1,8 @@
-FROM python:trixie
+FROM python:3.14-trixie
 
 WORKDIR /irec
+
+ENV PYTHONUNBUFFERED=1
 
 COPY requirements.txt .
 COPY src/irec.proto src/.

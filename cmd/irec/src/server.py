@@ -1,121 +1,110 @@
-import sys
+import asyncio
 import json
 import logging
+import os
+import signal
 
-import cv2
-import numpy as np
 import grpc
+
 from . import irec_pb2
 from . import irec_pb2_grpc
-import tritonclient.grpc.aio as grpcclient
-
-from . import adaptive_grid
+from .inference import InferenceError
+from .pipeline import Pipeline
+from .validation import InvalidInput
 
 
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("irec")
 
 
-def load_config(config_path: str) -> dict:
-    with open(config_path, "r", encoding="utf-8") as f:
+def load_config(path: str) -> dict:
+    with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
-async def serve(config_path: str = "config.json") -> None:
+def _read(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _credentials(tls: dict, base: str) -> grpc.ServerCredentials | None:
+    if not tls["enabled"]:
+        return None
+
+    def path(value: str) -> str:
+        return value if os.path.isabs(value) else os.path.join(base, value)
+
+    cert = _read(path(tls["cert_file"]))
+    key = _read(path(tls["key_file"]))
+    ca_file = tls.get("client_ca_file")
+    if ca_file:
+        return grpc.ssl_server_credentials(
+            [(key, cert)],
+            root_certificates=_read(path(ca_file)),
+            require_client_auth=True,
+        )
+    return grpc.ssl_server_credentials([(key, cert)])
+
+
+async def serve(config_path: str | None = None) -> None:
+    config_path = config_path or os.environ.get("IREC_CONFIG", "config.json")
     config = load_config(config_path)
-    server = grpc.aio.server()
+    if "TRITON_URL" in os.environ:
+        config["triton"]["url"] = os.environ["TRITON_URL"]
+
+    limit = config["limits"]["max_request_bytes"]
+    max_msg = limit + 1024 * 1024
+    server = grpc.aio.server(options=[
+        ("grpc.max_receive_message_length", max_msg),
+        ("grpc.max_send_message_length", max_msg),
+    ])
     irec_pb2_grpc.add_IrecServicer_to_server(
-        ImageRecoveryServicer(config["triton"]), server
+        IrecServicer(Pipeline(config)), server
     )
+
     host = config["server"]["host"]
     port = config["server"]["port"]
-    listen_addr = f"{host}:{port}"
-    server.add_insecure_port(listen_addr)
-    logging.info("Starting server on %s", listen_addr)
+    addr = f"{host}:{port}"
+    creds = _credentials(config["tls"], os.path.dirname(os.path.abspath(config_path)))
+    if creds:
+        server.add_secure_port(addr, creds)
+    else:
+        server.add_insecure_port(addr)
+    logger.info("Starting server on %s (tls=%s)", addr, bool(creds))
+
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(
+                sig, lambda: asyncio.create_task(server.stop(5.0))
+            )
+        except NotImplementedError:
+            pass
+
     await server.start()
     await server.wait_for_termination()
 
 
-ext_map = {
-    "image/webp": ".webp",
-    "image/png": ".png",
-    "image/jpeg": ".jpg",
-}
-
-
-class ImageRecoveryServicer(irec_pb2_grpc.IrecServicer):
-    def __init__(self, config: dict):
-        self._triton_client = _get_triton_client(config["url"])
-        self._config = config
+class IrecServicer(irec_pb2_grpc.IrecServicer):
+    def __init__(self, pipeline: Pipeline):
+        self._pipeline = pipeline
 
     async def RecoveryImage(
-            self,
-            request: irec_pb2.RecoveryRequest,
-            context: grpc.ServicerContext
-            ) -> irec_pb2.RecoveryResponse:
-        ext = ext_map.get(request.mime_type)
-        if ext is None:
-            context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                "Формат изображения не поддерживается"
+        self,
+        request: irec_pb2.RecoveryRequest,
+        context: grpc.ServicerContext,
+    ) -> irec_pb2.RecoveryResponse:
+        try:
+            image, mime = await self._pipeline.process(
+                request.image, request.mime_type
             )
-
-        img = np.frombuffer(request.image, np.uint8)
-        img = cv2.imdecode(img, cv2.IMREAD_COLOR_RGB)
-        if img is None:
-            context.abort(
-                grpc.StatusCode.DATA_LOSS,
-                "Невозможно декодировать изображение"
+        except InvalidInput as e:
+            return await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(e))
+        except InferenceError as e:
+            return await context.abort(grpc.StatusCode.UNAVAILABLE, str(e))
+        except Exception:
+            logger.exception("Ошибка обработки изображения")
+            return await context.abort(
+                grpc.StatusCode.INTERNAL, "Внутренняя ошибка сервера"
             )
-
-        img = await self._recover_img(img)
-        is_ok, img = cv2.imencode(ext, img)
-        if not is_ok:
-            context.abort(
-                grpc.StatusCode.INTERNAL,
-                "Ошибка кодирования изображения"
-            )
-
-        return irec_pb2.RecoveryResponse(
-            image=img.tobytes(),
-            mime_type=request.mime_type
-        )
-
-    async def _recover_img(self, img: np.ndarray) -> np.ndarray:
-        # Предобработка
-        img = cv2.resize(img, (256, 256))
-        img = np.array(img, dtype=np.float32) / 255.0
-        img = np.transpose(img, (2, 0, 1))
-        img = np.expand_dims(img, axis=0)
-
-        # Отправка на Triton
-        inputs = grpcclient.InferInput(
-            self._config["input_name"], img.shape, "FP32"
-        )
-        inputs.set_data_from_numpy(img)
-        outputs = grpcclient.InferRequestedOutput(self._config["output_name"])
-        response = await self._triton_client.infer(
-            model_name=self._config["model_name"],
-            model_version=self._config["model_version"],
-            inputs=[inputs],
-            outputs=[outputs]
-        )
-        output = response.as_numpy(self._config["output_name"])
-
-        # Приведение к (H, W, C) в диапазоне [0, 255]
-        output = np.squeeze(output).astype(np.uint8) * 255
-
-        # Постобработка
-        output = adaptive_grid.reconstruct(output)
-
-        return output
-
-
-def _get_triton_client(url: str) -> grpcclient.InferenceServerClient:
-    try:
-        triton_client = grpcclient.InferenceServerClient(
-            url=url,
-        )
-    except Exception as e:
-        print("Ошибка создания канала triton: " + str(e))
-        sys.exit()
-    return triton_client
+        return irec_pb2.RecoveryResponse(image=image, mime_type=mime)
