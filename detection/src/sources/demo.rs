@@ -24,6 +24,8 @@ fn render(elapsed: f64) -> Vec<u8> {
     let y = (HEIGHT - SIDE) / 2;
     let left = x.saturating_add_signed((elapsed.sin() * 142.) as isize);
     let top = y.saturating_add_signed(((elapsed * 1.6).sin() * 48.) as isize);
+    // Alternate printed and dot-peened modules. Both encode the same payload.
+    let dotted = elapsed.rem_euclid(8.0) >= 4.0;
     for (row, bits) in SYMBOL.iter().enumerate() {
         for column in 0..14 {
             if bits & (8192 >> column) == 0 {
@@ -31,7 +33,17 @@ fn render(elapsed: f64) -> Vec<u8> {
             }
             for dy in 0..MODULE {
                 let start = (top + row * MODULE + dy) * WIDTH + left + column * MODULE;
-                image[start..start + MODULE].fill(12);
+                let line = &mut image[start..start + MODULE];
+                if dotted {
+                    let center = MODULE / 2;
+                    for (dx, pixel) in line.iter_mut().enumerate() {
+                        if dx.abs_diff(center).pow(2) + dy.abs_diff(center).pow(2) <= 16 {
+                            *pixel = 12;
+                        }
+                    }
+                } else {
+                    line.fill(12);
+                }
             }
         }
     }
@@ -74,6 +86,10 @@ fn demo_moves_a_decodable_symbol() {
     use crate::{config::RecognitionConfig, decoder::Reader};
     let frame = render(0.);
     assert_ne!(frame, render(1.));
+    assert!(
+        render(4.).iter().filter(|&&v| v == 12).count()
+            < frame.iter().filter(|&&v| v == 12).count()
+    );
     let image = Frame {
         camera_id: "demo".into(),
         captured_at: SystemTime::now(),
