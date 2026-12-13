@@ -60,6 +60,23 @@ SELECT '0009_camera_thresholds.sql' WHERE to_regclass('vision.camera_thresholds'
 ON CONFLICT DO NOTHING;
 INSERT INTO public.detection_schema_migrations (version) SELECT '0010_event_revision.sql' WHERE to_regclass('vision.event_clock') IS NOT NULL ON CONFLICT DO NOTHING;
 INSERT INTO public.detection_schema_migrations (version) SELECT '0011_camera_sources.sql' WHERE to_regclass('vision.camera_sources') IS NOT NULL ON CONFLICT DO NOTHING;
+INSERT INTO public.detection_schema_migrations (version) SELECT '0012_usb_camera.sql' WHERE EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('vision.cameras')
+    AND conname = 'cameras_kind_check' AND pg_get_constraintdef(oid) LIKE '%usb%'
+) ON CONFLICT DO NOTHING;
+INSERT INTO public.detection_schema_migrations (version) SELECT '0013_demo_camera.sql' WHERE EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('vision.cameras')
+    AND conname = 'cameras_kind_check' AND pg_get_constraintdef(oid) LIKE '%demo%'
+) ON CONFLICT DO NOTHING;
+INSERT INTO public.detection_schema_migrations (version) SELECT '0014_camera_source_revision.sql' WHERE EXISTS (
+    SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('vision.camera_sources')
+    AND attname = 'revision' AND NOT attisdropped
+) ON CONFLICT DO NOTHING;
+INSERT INTO public.detection_schema_migrations (version) SELECT '0015_training_jobs.sql' WHERE to_regclass('vision.training_jobs') IS NOT NULL ON CONFLICT DO NOTHING;
+INSERT INTO public.detection_schema_migrations (version) SELECT '0016_code_bytes.sql' WHERE EXISTS (
+    SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('vision.scan_events')
+    AND attname = 'code_bytes' AND NOT attisdropped
+) ON CONFLICT DO NOTHING;
 SQL
     for migration in "$DETECTION_DIR"/migrations/*.sql; do
         version=$(basename "$migration")
