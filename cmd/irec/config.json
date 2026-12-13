@@ -10,10 +10,17 @@
         "client_ca_file": ""
     },
     "limits": {
+        "max_concurrent_requests": 4,
         "max_request_bytes": 10485760,
         "max_image_pixels": 16777216
     },
+    "journal": {"required": false, "diagnostics": false},
     "model": {
+        "backend": "onnx",
+        "name": "unet",
+        "version": "1",
+        "address": "triton:8001",
+        "output_kind": "logits",
         "path": "model/model.onnx",
         "input_name": "input",
         "output_name": "output",

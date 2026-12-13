@@ -24,3 +24,9 @@ def to_input(img: np.ndarray) -> np.ndarray:
 
     tensor = np.repeat(canvas[None, ...], 3, axis=0).astype(np.float32) / 255.0
     return tensor[None, ...]
+
+
+def rgb_input(img: np.ndarray) -> np.ndarray:
+    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    resized = cv2.resize(rgb, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
+    return np.ascontiguousarray(resized.transpose(2, 0, 1)[None], dtype=np.float32) / 255.0

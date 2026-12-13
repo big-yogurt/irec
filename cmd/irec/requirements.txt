@@ -1,6 +1,9 @@
 grpcio==1.82.1
-grpcio-tools==1.82.1
+grpcio-tools==1.78.2
 numpy==2.5.1
 onnxruntime==1.32.0
 opencv-python-headless==5.0.0.93
-protobuf==7.35.1
+protobuf==6.33.6
+
+psycopg[binary]==3.3.10
+tritonclient[grpc]==2.75.0

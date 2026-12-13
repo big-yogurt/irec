@@ -19,20 +19,25 @@ class InvalidInput(Exception):
     pass
 
 
+class CorruptImage(InvalidInput):
+    pass
+
+
 def validate(data: bytes, mime: str, limits: dict) -> tuple[np.ndarray, str]:
-    if not data:
-        raise InvalidInput("Пустое изображение")
     ext = _EXT.get(mime)
     if ext is None:
         raise InvalidInput("Формат изображения не поддерживается")
     if len(data) > limits["max_request_bytes"]:
         raise InvalidInput("Превышен максимальный размер запроса")
     if not _MAGIC[mime](data):
-        raise InvalidInput("Содержимое не соответствует MIME-типу")
+        raise CorruptImage("Содержимое не соответствует MIME-типу")
 
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    try:
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    except cv2.error as exc:
+        raise CorruptImage("Невозможно декодировать изображение") from exc
     if img is None:
-        raise InvalidInput("Невозможно декодировать изображение")
+        raise CorruptImage("Невозможно декодировать изображение")
     if img.shape[0] * img.shape[1] > limits["max_image_pixels"]:
         raise InvalidInput("Превышен максимальный размер изображения")
     return img, ext

@@ -46,5 +46,12 @@ class Segmenter:
             logits = self._session.run([self._output], {self._input: tensor})[0]
         except Exception as e:
             raise InferenceError(f"Ошибка инференса: {e}") from e
-        mask = 0.5 * (1.0 + np.tanh(0.5 * logits))
-        return (mask * 255.0).round().astype(np.uint8).squeeze()
+        return binary_mask(logits)
+
+
+def binary_mask(logits: np.ndarray) -> np.ndarray:
+    if (not isinstance(logits, np.ndarray) or logits.shape != (1, 1, 256, 256)
+            or not np.issubdtype(logits.dtype, np.floating) or not np.isfinite(logits).all()):
+        raise InferenceError("Invalid segmentation output")
+    # sigmoid(logit) >= 0.5 iff logit >= 0
+    return (logits[0, 0] >= 0).astype(np.uint8) * 255
