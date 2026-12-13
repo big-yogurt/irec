@@ -4,14 +4,10 @@ import argparse
 def parse_cli() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="irec",
-        description="Сервис улучшения качества маркировки datamatrix"
+        description="Обучение модели восстановления Data Matrix"
     )
     _setup_parser(parser)
     subparsers = parser.add_subparsers(dest="command", required=True)
-
-    # Команда 'run'
-    run_parser = subparsers.add_parser("run", help="Запуск сервиса")
-    _setup_run_parser(run_parser)
 
     # Команда 'train'
     train_parser = subparsers.add_parser("train",
@@ -73,28 +69,12 @@ def _setup_parser(parser: argparse.ArgumentParser):
         help="Какую функцию потерь использовать")
 
 
-def _setup_run_parser(run_parser: argparse.ArgumentParser):
-    """
-    Настройка флагов для команды 'run'
-    """
-    ...
-
-
-def _setup_syn_train_parser(syn_train_parser: argparse.ArgumentParser):
-    """
-    Настройка флагов для команды 'syn_train'
-    """
-    syn_train_parser.add_argument("--epoch", type=int, help="Количество эпох",
-        required=True)
-    syn_train_parser.add_argument("--dataset_len", type=int,
-        help="Количество пар изображений в датасете", required=True
-    )
-
-
 def _setup_train_parser(train_parser: argparse.ArgumentParser):
     """
     Настройка флагов для команды 'train'
     """
+    train_parser.add_argument("--from-scratch", action="store_true",
+        help="Обучать без загрузки предобученных весов")
     train_parser.add_argument("--epoch", type=int, default=100,
         help="Количество эпох"
     )

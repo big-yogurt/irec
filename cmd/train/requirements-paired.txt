@@ -1,0 +1,9 @@
+torch>=2.6
+torchvision>=0.21
+numpy>=2.0
+opencv-python-headless>=4.10
+segmentation-models-pytorch==0.5.0
+pytorch-lightning==2.6.5
+rich>=13
+onnx>=1.17
+safetensors>=0.5

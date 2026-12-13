@@ -5,7 +5,10 @@ from torch import Tensor
 from torch.utils.data import Dataset
 from torchvision.transforms.functional import to_tensor
 
-import imggen
+if __package__:
+    from . import imggen
+else:
+    import imggen
 
 
 class DMSyntheticDataset(Dataset):
@@ -16,9 +19,7 @@ class DMSyntheticDataset(Dataset):
 
     def __init__(self, dataset_len: int = 1000):
         self._dataset_len = dataset_len
-        data_len = random.randint(1, 64)
-        data = random.randbytes(data_len)
-        self._pairs = tuple(imggen.gen_img_and_mask(data)
+        self._pairs = tuple(imggen.gen_img_and_mask(random.randbytes(random.randint(1, 64)))
             for _ in range(dataset_len)
         )
 

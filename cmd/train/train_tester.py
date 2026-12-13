@@ -90,9 +90,9 @@ class DMModelTester():
             print(f"Обрабатываем {i}/{len(encoder_weights) * len(encoder_name) * len(loss_fn)} вариантов")
             print(f"{"-"*50}")
             kwargs = {
-                "encoder_weights": t[0],
+                "encoder_name": t[0],
                 "loss_fn": t[1],
-                "encoder_name": t[2],
+                "encoder_weights": t[2],
             }
             metrics, model, is_error = self._test_nn(**kwargs)
             out_path = f"{self._output_folder}/model_test_{i}"
@@ -130,12 +130,15 @@ class DMModelTester():
         :return: Кортеж с Метриками с прогона, модель, и завершилась ли обучение без ошибок или с ошибками.
         """
         model = DMTrainModel(
-            encoder_name= kwargs.get("encoder_weights", "efficientnet-b3") or "efficientnet-b3",
+            encoder_name= kwargs.get("encoder_name", "efficientnet-b3") or "efficientnet-b3",
             loss_fn= kwargs.get("loss_fn", loss.hard_loss) or loss.hard_loss,
-            encoder_weights= kwargs.get("encoder_name", "imagenet") or "imagenet"
+            encoder_weights= kwargs.get("encoder_weights", "imagenet") or "imagenet"
         )
-        is_error = not model.start_training(self._epochs, self._train_dataset_len)
-        return model.test_metrics(self._validation_dataset_len), model, is_error
+        from synthetic import DMSyntheticDataset
+        train = DMSyntheticDataset(self._train_dataset_len)
+        validation = DMSyntheticDataset(self._validation_dataset_len)
+        model.start_training(self._epochs, 8, 0, train, validation)
+        return model.test_metrics(validation), model, False
 
     def _convert_to_string(self, **kwargs) -> dict[str, str]:
         """

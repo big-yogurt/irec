@@ -116,14 +116,8 @@ def _gen_img(dm_map: np.ndarray) -> np.ndarray:
 
 def _extract_dm_region(encoded: np.ndarray) -> np.ndarray:
     """
-    Извлечение области с datamatrix из изображения, генерируемого pylibdmtx.
-    Убирает отступы и делат 1 ячейку datamatrix'а равной 1 пикселю.
-
-    Извлечение области данных позволяет создавать большее различных видов
-    datamatrix.
-
-    Данная функция - костыль, т.к. у pylibdmtx нет возможности получить
-    datamatrix с размером 1 ячейки в 1 пиксель.
+    Убирает поля вокруг символа, созданного pylibdmtx, и приводит
+    каждый модуль Data Matrix к одному пикселю для последующего масштабирования.
     """
     if encoded.ndim == 3:
         encoded = encoded[:, :, 0]
@@ -171,7 +165,7 @@ def _gen_dm_pattern(dm: np.ndarray) -> tuple[np.ndarray, str]:
                     x0 = x
                     y0 = y
                     x1 = x + (cell_size - 1) - space
-                    y1 = y + (cell_size - 1) - space 
+                    y1 = y + (cell_size - 1) - space
                     cv2.rectangle(img, (x0, y0), (x1, y1), 0, -1)
         case "dots":
             for y in range(0, area_size, cell_size):
