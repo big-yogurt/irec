@@ -292,18 +292,68 @@
         }
       },
       "MonitorCandidate": {
-        "type":["object","null"],
-        "properties":{
-          "index":{"type":"integer","format":"int64"},
-          "slot":{"type":"integer"},
-          "state":{"type":"string"},
-          "corners":{"type":["object","null"]},
-          "confidence":{"type":["number","null"]},
-          "code":{"type":["string","null"]},
-          "encoding":{"type":["string","null"]},
-          "crop":{"type":["string","null"],"format":"byte"},
-          "restored":{"type":["string","null"],"format":"byte"},
-          "timings":{"type":"object","additionalProperties":{"type":["integer","null"]}}
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "corners": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "crop": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "byte"
+          },
+          "restored": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "byte"
+          },
+          "timings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
         }
       },
       "Camera": {
@@ -848,13 +898,23 @@
         "properties": {
           "usb_modes": {
             "type": "object",
-            "additionalProperties": {"type":"object","additionalProperties":{"type":"array","items":{"type":"integer"}}},
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            },
             "description": "Устройство, разрешение и список поддерживаемых целых FPS"
           },
           "usb_devices": {
             "type": "array",
             "description": "Устройства V4L2 на сервере. Только для администратора без ограничения камер.",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
           "cameras": {
             "type": "array",
@@ -1708,7 +1768,15 @@
       "get": {
         "summary": "Прочитать список камер и режимы",
         "parameters": [
-          {"in":"query","name":"usb_modes","schema":{"type":"boolean","default":false},"description":"Опросить режимы V4L2 для администратора"}
+          {
+            "in": "query",
+            "name": "usb_modes",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Опросить режимы V4L2 для администратора"
+          }
         ],
         "responses": {
           "200": {
@@ -1875,6 +1943,80 @@
             }
           }
         ]
+      },
+      "patch": {
+        "summary": "Изменить адрес или темп работающей камеры",
+        "responses": {
+          "204": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_revision"
+                ],
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "process_fps": {
+                    "type": "number"
+                  },
+                  "stream_fps": {
+                    "type": "number"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/cameras/{id}/calibration": {
@@ -2013,7 +2155,14 @@
       "get": {
         "summary": "Получить последний кадр и связанные результаты обработки",
         "parameters": [
-          {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -2022,28 +2171,74 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["available"],
+                  "required": [
+                    "available"
+                  ],
                   "properties": {
-                    "available":{"type":"boolean"},
-                    "image":{"type":"string","format":"byte"},
-                    "width":{"type":"integer"},
-                    "height":{"type":"integer"},
-                    "captured_at":{"type":"integer","format":"int64"},
-                    "index":{"type":["integer","null"]},
-                    "fps":{"type":["number","null"]},
-                    "mode":{"type":"string"},
-                    "reason":{"type":["string","null"]},
-                    "marks":{"type":"array","items":{"$ref":"#/components/schemas/MonitorCandidate"}},
-                    "recovery":{"$ref":"#/components/schemas/MonitorCandidate"}
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "image": {
+                      "type": "string",
+                      "format": "byte"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "captured_at": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "index": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "fps": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "marks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MonitorCandidate"
+                      }
+                    },
+                    "recovery": {
+                      "$ref": "#/components/schemas/MonitorCandidate"
+                    }
                   }
                 }
               }
             }
           },
-          "401":{"$ref":"#/components/responses/Http401"},
-          "403":{"$ref":"#/components/responses/Http403"},
-          "429":{"description":"Кодировщики заняты"},
-          "500":{"$ref":"#/components/responses/Http500"}
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "429": {
+            "description": "Кодировщики заняты"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
         }
       }
     },
@@ -2727,6 +2922,384 @@
             }
           }
         ]
+      }
+    },
+    "/api/training/datasets": {
+      "get": {
+        "summary": "Список учебных наборов",
+        "responses": {
+          "200": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        }
+      },
+      "post": {
+        "summary": "Создать учебный набор",
+        "responses": {
+          "201": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        }
+      }
+    },
+    "/api/training/jobs": {
+      "get": {
+        "summary": "Список заданий обучения",
+        "responses": {
+          "200": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        }
+      },
+      "post": {
+        "summary": "Поставить задание обучения в очередь",
+        "responses": {
+          "202": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        }
+      }
+    },
+    "/api/training/jobs/{id}": {
+      "get": {
+        "summary": "Состояние задания",
+        "responses": {
+          "200": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/training/jobs/{id}/cancel": {
+      "post": {
+        "summary": "Отменить задание",
+        "responses": {
+          "200": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/training/jobs/{id}/restart": {
+      "post": {
+        "summary": "Поставить задание заново",
+        "responses": {
+          "200": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/training/jobs/{id}/publish": {
+      "post": {
+        "summary": "Зарегистрировать готовый артефакт без активации",
+        "responses": {
+          "200": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Http404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Http409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/inspect": {
+      "post": {
+        "summary": "Просмотр изображения без записи в журнал",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image_base64"
+                ],
+                "properties": {
+                  "image_base64": {
+                    "type": "string"
+                  },
+                  "recover": {
+                    "type": "boolean"
+                  },
+                  "generation": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Операция выполнена",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Http401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Http403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Http422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Http503"
+          },
+          "500": {
+            "$ref": "#/components/responses/Http500"
+          }
+        }
       }
     }
   }
