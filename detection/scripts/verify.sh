@@ -16,7 +16,11 @@ for model_file in best.onnx control.png; do
 done
 password=$(openssl rand -hex 24)
 container=$(docker run --rm -d -e POSTGRES_PASSWORD="$password" -p 127.0.0.1::5432 postgres:17-alpine)
-address=$(docker port "$container" 5432)
+address=$(docker port "$container" 5432 | awk 'NR==1 {
+  gsub("0.0.0.0", "127.0.0.1");
+  gsub("\\[::\\]", "127.0.0.1");
+  print
+}')
 export TEST_DATABASE_URL="postgres://postgres:$password@$address/postgres"
 for ((i=0;i<60;i++)); do
     if pg_isready -q -d "$TEST_DATABASE_URL"; then break; fi
