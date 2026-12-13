@@ -27,7 +27,7 @@
 ## Запуск
 
 Для детекции нужны Rust, ONNX Runtime, PostgreSQL и модель с четырьмя
-ключевыми точками. Для графического клиента нужен Qt 6. Веса моделей и данные
+ключевыми точками. Для графического клиента нужен Qt 6.4+. Для [USB-камер](detection/README.md#usb-камера-в-linux) нужен FFmpeg с V4L2. Веса моделей и данные
 камер в поставку не входят.
 
 ### Детекция
@@ -190,7 +190,7 @@ cargo test --release --locked --lib
 ```
 
 Для полной [проверки](detection/scripts/verify.sh) нужны Docker, клиент
-PostgreSQL, CMake, Qt 6, uv, Rust с rustfmt и Clippy. В `TEST_MODEL_DIR`
+PostgreSQL, CMake, Qt 6.4+, FFmpeg с lavfi, uv, Rust с rustfmt и Clippy. В `TEST_MODEL_DIR`
 должны находиться `best.onnx` и `control.png` из контрольного набора.
 Запустите `./scripts/verify.sh` из `detection/`. Скрипт создаёт временную БД.
 
