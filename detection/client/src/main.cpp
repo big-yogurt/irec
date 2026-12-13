@@ -17,6 +17,7 @@ int main(int argc, char *argv[])
     app.setOrganizationName("iREC");
 
     ApiClient client;
+    bool recoveryEnabled=false;
     if (app.arguments().contains("--local-session"))
     {
         // Only loopback ports and an ephemeral key are accepted over the launcher's pipe.
@@ -29,6 +30,7 @@ int main(int argc, char *argv[])
         if (api<1 || api>65535 || stream<1 || stream>65535 ||
             !QRegularExpression("^[0-9a-f]{64}$").match(key).hasMatch()) return 2;
         QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
+        recoveryEnabled=session["recovery"].toBool();
         client.setBaseUrl(QString("http://127.0.0.1:%1").arg(api));
         client.setLocalStreamPort(stream);
         client.setApiKey(key);
@@ -41,6 +43,7 @@ int main(int argc, char *argv[])
         client.setApiKey(login.apiKey());
     }
     MainWindow window;
+    window.setProperty("localRecovery",recoveryEnabled);
     window.setApiClient(&client);
     window.show();
     return app.exec();

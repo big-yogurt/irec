@@ -6,3 +6,4 @@ runs/
 dist/
 config.json
 *.onnx
+*.local.json

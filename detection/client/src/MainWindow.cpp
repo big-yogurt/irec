@@ -36,7 +36,9 @@ void MainWindow::setApiClient(ApiClient *client)
     if (client->localSession())
     {
         setWindowTitle("iREC — Локальный стенд");
-        statusBar()->insertPermanentWidget(0,new QLabel("Локальный стенд   ·   Данные сессии временные"),1);
+        const QString mode = property("localRecovery").toBool()
+            ? "Детекция и восстановление" : "Только детекция";
+        statusBar()->insertPermanentWidget(0,new QLabel("Локальный стенд   ·   " + mode + "   ·   Временная база"),1);
     }
 
     connect(m_client, &ApiClient::eventsFetched, this, [this](const QJsonArray &events)

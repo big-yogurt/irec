@@ -10,7 +10,7 @@ imggen/
 train/
 nn/
 .env
-.venv/
+.venv*/
 venv/
 .idea
 .vscode/

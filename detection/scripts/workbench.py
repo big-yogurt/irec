@@ -16,6 +16,8 @@ import tempfile
 import time
 from urllib import error, request
 
+import workbench_recovery
+
 ROOT = Path(__file__).resolve().parents[1]
 SERVICE = ROOT / 'target/release/rdm-vision'
 CLIENT = ROOT / 'client/build/detection-client'
@@ -23,10 +25,10 @@ DEMO = 'demo-01'
 
 
 def free_ports():
-    with socket.socket() as api, socket.socket() as stream:
-        for sock in (api, stream):
+    with socket.socket() as api, socket.socket() as stream, socket.socket() as recovery:
+        for sock in (api, stream, recovery):
             sock.bind(('127.0.0.1', 0))
-        return api.getsockname()[1], stream.getsockname()[1]
+        return api.getsockname()[1], stream.getsockname()[1], recovery.getsockname()[1]
 
 
 def database(stack, work):
@@ -101,13 +103,17 @@ def launch(args, stack, work):
     config['detection'].update(model_config(args.profile, work))
     print('Подготовка временной базы и модели…', flush=True)
     url, key = database(stack, work)
-    api, stream = free_ports()
+    api, stream, rpc = free_ports()
     config['api']['bind'] = f'127.0.0.1:{api}'
     config['websocket'].update(port=stream, loopback_only=True)
     config['database'].update(url=url, data_dir=str(work / 'data'))
     config['pipeline'].update(cold_fps=4, hot_fps=8)
     config['cameras'] = [] if args.usb else [dict(type='demo', id=DEMO)]
-    config['restore_service']['enabled'] = False
+    recovery = None
+    if args.no_recovery:
+        config['restore_service']['enabled'] = False
+    else:
+        recovery, config['restore_service'] = workbench_recovery.start(stack, work, rpc, stop)
     path = work / 'config.json'
     path.write_text(json.dumps(config))
     env = {k: v for k, v in os.environ.items()
@@ -131,18 +137,30 @@ def launch(args, stack, work):
     if args.check:
         def decoded():
             frame = call(api, key, f'cameras/{DEMO}/monitor')
-            return any(row.get('code') == 'IREC-01' and row.get('crop') and row.get('corners')
+            return any(row.get('state') == 'decoded' and row.get('code') == 'IREC-01' and row.get('crop') and row.get('corners')
                        for row in frame.get('marks', []))
         wait_until(service, decoded, 'Модель не прочитала тестовый код IREC-01.')
-        print('Проверено чтение IREC-01 через API мониторинга.')
+        print('Проверено прямое чтение IREC-01 через API мониторинга.')
+        if recovery is not None:
+            def recovered():
+                frame = call(api, key, f'cameras/{DEMO}/monitor')
+                result = frame.get('recovery') or {}
+                return (result.get('state') == 'decoded_after_recovery'
+                        and result.get('code') == 'IREC-01' and result.get('crop')
+                        and result.get('restored') and result['timings'].get('rpc_us'))
+            wait_until(recovery, recovered, 'Прямое чтение прошло, но точечный код не восстановлен.')
+            print('Проверено чтение IREC-01 после восстановления через gRPC.')
         return
     print('Запуск iREC. Закройте окно, чтобы остановить стенд.', flush=True)
     client = sp.Popen([CLIENT, '--local-session'], stdin=sp.PIPE, text=True,
                       start_new_session=True, cwd=ROOT)
     stack.callback(stop, client)
     with client.stdin:
-        client.stdin.write(json.dumps(dict(api=api, stream=stream, key=key)) + '\n')
+        client.stdin.write(json.dumps(dict(api=api, stream=stream, key=key, recovery=recovery is not None)) + '\n')
     while client.poll() is None:
+        if recovery is not None and recovery.poll() is not None:
+            print('Сервис восстановления остановился. Детекция продолжает работать.', file=sys.stderr)
+            recovery = None
         if service.poll() is not None:
             raise RuntimeError('Сервис детекции завершил работу.')
         time.sleep(0.25)
@@ -154,6 +172,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--profile', type=Path, default=ROOT / 'workbench.local.json')
     parser.add_argument('--role', choices=['admin', 'engineer', 'operator'], default='admin')
+    parser.add_argument('--no-recovery', action='store_true', help='Run detection without the recovery service')
     parser.add_argument('--usb', action='store_true', help='Start without synthetic input for manual camera setup')
     parser.add_argument('--check', action='store_true', help='Test detection without opening a window')
     args = parser.parse_args()
