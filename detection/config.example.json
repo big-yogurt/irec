@@ -1,0 +1,62 @@
+{
+  "cameras": [
+    {
+      "type": "rtsp",
+      "id": "cam-01",
+      "url": "rtsp://camera.local:554/stream",
+      "fps": 10,
+      "transport": "tcp",
+      "reconnect_delay_ms": 2000,
+      "read_timeout_ms": 5000,
+      "enabled": true
+    }
+  ],
+  "normalization": {
+    "enabled": false,
+    "target_size": 640,
+    "grayscale": true,
+    "contrast": 1.0
+  },
+  "detection": {
+    "model_path": "models/yolo26-pose.onnx",
+    "confidence_threshold": 0.5,
+    "blur_threshold": 100.0,
+    "input_size": 256,
+    "rotate_input": false,
+    "refine_edges": false,
+    "require_three_edges": false,
+    "nms_threshold": 0.45
+  },
+  "recognition": {
+    "try_harder": true,
+    "try_rotate": true,
+    "try_invert": false,
+    "try_downscale": true,
+    "attempt_budget_ms": 500
+  },
+  "restore_service": {
+    "enabled": false,
+    "endpoint": "https://localhost:50051",
+    "timeout_ms": 3000
+  },
+  "websocket": {
+    "port": 9091,
+    "repeat_time_ms": 3000
+  },
+  "pipeline": {
+    "cold_fps": 1.0,
+    "hot_fps": 5.0,
+    "hot_hold_ms": 2000
+  },
+  "monitoring": {"localization_window_secs": 30, "localization_failure_count": 10},
+  "diagnostics": {"max_bytes": 268435456, "retention_days": 7, "save_successful": false},
+  "rectification": {"width": 128, "height": 128},
+  "database": {
+    "url": "postgres://postgres:postgres@localhost:5432/vision",
+    "data_dir": "/data"
+  },
+  "api": {
+    "bind": "0.0.0.0:8080"
+  },
+  "preview": false
+}

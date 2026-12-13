@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package irec;
+
+message RecoveryRequest {
+    bytes image = 1;
+    string mime_type = 2;
+    string request_id = 3;
+    int64 event_id = 4;
+    uint64 timeout_ms = 5;
+}
+
+message RecoveryResponse {
+    bytes image = 1;
+    string mime_type = 2;
+    string request_id = 3;
+}
+
+service Irec {
+   rpc RecoveryImage(RecoveryRequest) returns (RecoveryResponse) {}
+}
