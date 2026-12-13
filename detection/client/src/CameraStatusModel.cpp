@@ -40,7 +40,7 @@ QVariant CameraStatusModel::data(const QModelIndex &index, int role) const
         switch (index.column())
         {
         case 0: return row.externalId;
-        case 1: return row.kind == "usb" ? "USB" : row.kind == "rtsp" ? "RTSP" : "GigE";
+        case 1: return row.kind == "demo" ? "Демо" : row.kind == "usb" ? "USB" : row.kind == "rtsp" ? "RTSP" : "GigE";
         case 2: return row.displayName;
         case 3: return row.partType;
         case 4: return row.active ? modes.value(row.reason, modes.value(row.mode, row.mode)) : QString("Отключена");

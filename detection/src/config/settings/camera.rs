@@ -8,6 +8,7 @@ pub enum CameraConfig {
     Rtsp(RtspConfig),
     Gige(GigeConfig),
     Usb(UsbConfig),
+    Demo { id: String },
 }
 
 impl CameraConfig {
@@ -16,6 +17,7 @@ impl CameraConfig {
             CameraConfig::Rtsp(c) => &c.id,
             CameraConfig::Gige(c) => &c.id,
             CameraConfig::Usb(c) => &c.id,
+            CameraConfig::Demo { id } => id,
         }
     }
 
@@ -24,6 +26,7 @@ impl CameraConfig {
             CameraConfig::Rtsp(c) => c.enabled,
             CameraConfig::Gige(c) => c.enabled,
             CameraConfig::Usb(c) => c.enabled,
+            CameraConfig::Demo { .. } => true,
         }
     }
 }

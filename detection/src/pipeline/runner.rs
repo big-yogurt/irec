@@ -199,6 +199,7 @@ impl Pipeline {
         let (kind, timeout_ms) = match camera {
             CameraConfig::Rtsp(config) => ("rtsp", config.read_timeout_ms),
             CameraConfig::Usb(_) => ("usb", 5000),
+            CameraConfig::Demo { .. } => ("demo", 5000),
             CameraConfig::Gige(config) => ("gige", config.read_timeout_ms),
         };
         self.camera_control.add_source(
