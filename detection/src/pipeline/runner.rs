@@ -82,6 +82,15 @@ impl Pipeline {
     }
 
     pub async fn run(self, streams: Vec<CamStream>) -> Result<()> {
+        self.run_until(streams, std::future::pending()).await
+    }
+
+    pub async fn run_until(
+        self,
+        streams: Vec<CamStream>,
+        shutdown: impl Future<Output = ()>,
+    ) -> Result<()> {
+        tokio::pin!(shutdown);
         tracing::info!(
             cameras = streams.len(),
             cold_fps = self.settings.pipeline.cold_fps,
@@ -130,7 +139,10 @@ impl Pipeline {
             let mut refresh = tokio::time::interval(Duration::from_secs(3));
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
-                refresh.tick().await;
+                tokio::select! {
+                    _ = &mut shutdown => break,
+                    _ = refresh.tick() => {}
+                }
                 let Ok(profiles) = repo.source_addresses().await else {
                     continue;
                 };

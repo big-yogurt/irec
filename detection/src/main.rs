@@ -111,7 +111,14 @@ async fn main() -> anyhow::Result<()> {
     pipeline.set_keys(keys.clone());
     pipeline.set_thresholds(thresholds.clone());
 
-    let mut pipeline_handle = tokio::spawn(async move { pipeline.run(streams).await });
+    let (stop_pipeline, stopping) = tokio::sync::oneshot::channel::<()>();
+    let mut pipeline_handle = tokio::spawn(async move {
+        pipeline
+            .run_until(streams, async {
+                let _ = stopping.await;
+            })
+            .await
+    });
 
     // Периодическая отправка событий из локального журнала в БД.
     let flush_repo = repository.clone();
@@ -158,10 +165,20 @@ async fn main() -> anyhow::Result<()> {
         result = shutdown_signal() => result.map_err(anyhow::Error::from),
     };
 
-    handle.shutdown();
-    pipeline_handle.abort();
-    flush_handle.abort();
     api_handle.abort();
+    flush_handle.abort();
+    let _ = stop_pipeline.send(());
+    handle.shutdown();
+    // Wait for the last frame and recovery writes before Tokio drops the DB runtime.
+    if !pipeline_handle.is_finished() {
+        match tokio::time::timeout(std::time::Duration::from_secs(4), &mut pipeline_handle).await {
+            Ok(joined) => joined??,
+            Err(_) => {
+                tracing::warn!("pipeline shutdown timed out");
+                pipeline_handle.abort();
+            }
+        }
+    }
     result
 }
 
