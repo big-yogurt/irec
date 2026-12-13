@@ -51,7 +51,7 @@ QVariant EventLogModel::data(const QModelIndex &index, int role) const
         case 1: return row.camera;
         case 2: return row.capturedAt;
         case 3: return eventLabel(row.state);
-        case 4: return row.code;
+        case 4: return m_showHex && !row.codeHex.isEmpty() ? row.codeHex : row.code;
         case 5: return row.durationMs > 0 ? QString::number(row.durationMs) + " мс" : QString("—");
         }
     }
@@ -117,6 +117,9 @@ void EventLogModel::setEvents(const QJsonArray &events)
                 .arg(attempt["duration_ms"].toInt());
         }
         row.code = obj["code"].toString();
+        row.codeHex = obj["code_hex"].toString();
+        if (obj.contains("code_length"))
+            row.details += QString("\nБайт: %1").arg(obj["code_length"].toInt());
         if (obj["code_encoding"] == "hex")
             row.code.prepend("HEX ");
         else if (obj["code_encoding"] == "base64")
@@ -158,6 +161,13 @@ void EventLogModel::setEvents(const QJsonArray &events)
     if (m_rows.size() > 500)
         m_rows.resize(500);
     endResetModel();
+}
+
+void EventLogModel::setShowHex(bool enabled)
+{
+    m_showHex = enabled;
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0, 4), index(m_rows.size() - 1, 4));
 }
 
 void EventLogModel::clear()

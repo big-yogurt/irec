@@ -65,6 +65,41 @@ private slots:
         QTRY_COMPARE(events.count(), 2);
         QCOMPARE(events.last().first().toJsonArray().first().toObject()["id"].toInt(), 3);
     }
+
+    void inspectFilePostsBase64WithoutPath()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QByteArray received;
+        connect(&server, &QTcpServer::newConnection, this, [&]
+        {
+            auto *socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, this, [&, socket]
+            {
+                received += socket->readAll();
+                if (!received.contains("\r\n\r\n"))
+                    return;
+                const QByteArray body = "{\"persisted\":false,\"generation\":4,\"state\":\"decoded\"}";
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                              + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+
+        ApiClient client;
+        client.setBaseUrl(QString("http://127.0.0.1:%1").arg(server.serverPort()));
+        QSignalSpy inspected(&client, &ApiClient::mediaInspected);
+        client.inspectFile(QByteArray::fromHex("89504e47"), false, 4);
+        QTRY_COMPARE(inspected.count(), 1);
+        QCOMPARE(inspected.first().first().toJsonObject()["persisted"].toBool(), false);
+        QVERIFY(received.contains("POST /api/inspect"));
+        QVERIFY(received.contains("image_base64"));
+        QVERIFY(!received.contains("\"path\""));
+        QVERIFY(received.contains("\"recover\""));
+        QVERIFY(received.contains("false"));
+        QVERIFY(received.contains("\"generation\""));
+        QVERIFY(received.contains("4"));
+    }
 };
 
 QTEST_GUILESS_MAIN(JournalRequests)

@@ -18,6 +18,7 @@ struct EventRow
     QString state;
     QString details;
     QString code;
+    QString codeHex;
     qint64 durationMs = 0;
 };
 
@@ -38,6 +39,7 @@ public:
 
     // Загрузка из JSON (ответ API).
     void setEvents(const QJsonArray &events);
+    void setShowHex(bool enabled);
     void clear();
 
 signals:
@@ -45,4 +47,5 @@ signals:
 
 private:
     QVector<EventRow> m_rows;
+    bool m_showHex = false;
 };

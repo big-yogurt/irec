@@ -7,6 +7,7 @@
 #include "EventLogModel.hpp"
 #include "StatsModel.hpp"
 
+#include <QCheckBox>
 #include <QDateTimeEdit>
 #include <QDoubleSpinBox>
 #include <QGroupBox>
@@ -36,6 +37,10 @@ void MainWindow::buildJournal()
     m_cameraFilter->addItem("Все камеры", QString());
     m_cameraFilter->setMinimumWidth(210);
 
+    auto *hex = new QCheckBox("HEX");
+    hex->setToolTip("Показать точные байты кода в шестнадцатеричном виде");
+    connect(hex, &QCheckBox::toggled, m_eventModel, &EventLogModel::setShowHex);
+    filterLayout->addWidget(hex);
     auto *refreshButton = new QPushButton("Обновить");
     connect(refreshButton, &QPushButton::clicked, this, [this] {
         if (m_page >= 0)
