@@ -291,6 +291,21 @@
           }
         }
       },
+      "MonitorCandidate": {
+        "type":["object","null"],
+        "properties":{
+          "index":{"type":"integer","format":"int64"},
+          "slot":{"type":"integer"},
+          "state":{"type":"string"},
+          "corners":{"type":["object","null"]},
+          "confidence":{"type":["number","null"]},
+          "code":{"type":["string","null"]},
+          "encoding":{"type":["string","null"]},
+          "crop":{"type":["string","null"],"format":"byte"},
+          "restored":{"type":["string","null"],"format":"byte"},
+          "timings":{"type":"object","additionalProperties":{"type":["integer","null"]}}
+        }
+      },
       "Camera": {
         "type": "object",
         "required": [
@@ -305,6 +320,10 @@
           "mode"
         ],
         "properties": {
+          "monitor_allowed": {
+            "type": "boolean",
+            "description": "Текущий ключ может получить изображение этой камеры"
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -1987,6 +2006,44 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/cameras/{id}/monitor": {
+      "get": {
+        "summary": "Получить последний кадр и связанные результаты обработки",
+        "parameters": [
+          {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "При отсутствии свежего кадра available=false. Изображения в формате JPEG Base64.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["available"],
+                  "properties": {
+                    "available":{"type":"boolean"},
+                    "image":{"type":"string","format":"byte"},
+                    "width":{"type":"integer"},
+                    "height":{"type":"integer"},
+                    "captured_at":{"type":"integer","format":"int64"},
+                    "index":{"type":["integer","null"]},
+                    "fps":{"type":["number","null"]},
+                    "mode":{"type":"string"},
+                    "reason":{"type":["string","null"]},
+                    "marks":{"type":"array","items":{"$ref":"#/components/schemas/MonitorCandidate"}},
+                    "recovery":{"$ref":"#/components/schemas/MonitorCandidate"}
+                  }
+                }
+              }
+            }
+          },
+          "401":{"$ref":"#/components/responses/Http401"},
+          "403":{"$ref":"#/components/responses/Http403"},
+          "429":{"description":"Кодировщики заняты"},
+          "500":{"$ref":"#/components/responses/Http500"}
         }
       }
     },

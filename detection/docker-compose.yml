@@ -19,6 +19,7 @@ services:
     build: .
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the Compose postgres service}
+      IREC_MONITOR_CAMERAS: "${IREC_MONITOR_CAMERAS:-}"
       DATA_DIR: /data
       API_BIND: 0.0.0.0:8080
     networks: [application, database]
