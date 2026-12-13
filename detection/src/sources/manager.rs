@@ -18,7 +18,7 @@ fn build(cfg: &CameraConfig) -> Result<Box<dyn Camera>> {
     match cfg {
         CameraConfig::Rtsp(c) => Ok(Box::new(super::rtsp::RtspCamera::new(c.clone()))),
         CameraConfig::Usb(c) => Ok(Box::new(super::usb::UsbCamera(c.clone()))),
-        CameraConfig::Demo { id } => Ok(Box::new(super::demo::DemoCamera(id.clone()))),
+        CameraConfig::Demo { id } => Ok(Box::new(super::demo::DemoCamera::new(id.clone()))),
         CameraConfig::Gige(c) => Ok(Box::new(GigeCamera::new(c.clone()))),
     }
 }

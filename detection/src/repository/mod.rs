@@ -2,6 +2,8 @@
 //! локальный дисковый журнал при недоступности БД, отчёты.
 mod admin;
 mod admin_ops;
+pub use admin_ops::SourceProfile;
+pub(crate) use admin_ops::{SourcePatch, SourceUpdate};
 mod journal;
 mod model;
 mod store;
@@ -23,3 +25,5 @@ mod event_queries;
 
 mod models;
 mod retrain;
+mod training;
+pub(crate) use training::TrainingJobRow;

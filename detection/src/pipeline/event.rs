@@ -44,7 +44,9 @@ impl EventContext {
                 .await;
         }
         let rpc_start = std::time::Instant::now();
-        let reply = restore.fix(&crop, &request_id, self.event_id).await;
+        let reply = restore
+            .fix_with(&crop, &request_id, self.event_id, true)
+            .await;
         self.shared
             .stats
             .recovery_us
@@ -54,12 +56,13 @@ impl EventContext {
             .set_recovery_failed(&self.camera_id, reply.is_err());
         result.timings.rpc_us = Some(rpc_start.elapsed().as_micros() as u64);
         match reply {
-            Ok(fixed) => {
+            Ok((fixed, diagnostics)) => {
                 self.shared.preview.show_restored(&fixed);
                 let reread = Instant::now();
                 let framed = Cropper::new().quiet_zone(&fixed);
                 let outcome = tokio::task::block_in_place(|| self.reader.read_roi(&framed));
                 result.timings.reread_us = Some(reread.elapsed().as_micros() as u64);
+                result.recovery_diagnostics = diagnostics;
                 if self.monitor_slot.is_some() {
                     if result.aligned.is_none() {
                         result.aligned = Some(Arc::new(crop));
@@ -75,6 +78,7 @@ impl EventContext {
                 if outcome.text.is_some() {
                     result.state = ScanEventState::DecodedAfterRecovery;
                     result.code = outcome.text;
+                    result.code_bytes = outcome.bytes;
                     result.encoding = outcome.encoding;
                     self.shared.stats.restored.fetch_add(1, Ordering::Relaxed);
                 }
@@ -93,7 +97,7 @@ impl EventContext {
     }
 
     fn event(&self, result: &ProcessingResult) -> ScanEvent {
-        ScanEvent {
+        let mut event = ScanEvent {
             id: Some(self.event_id),
             camera_id: 0,
             camera_external_id: Some(self.camera_id.clone()),
@@ -107,13 +111,18 @@ impl EventContext {
             corners: result.corners,
             code: result.code.clone(),
             code_encoding: result.encoding,
+            code_bytes: result.code_bytes.clone(),
+            code_hex: None,
+            code_length: None,
             model_version: self.model_version,
             settings_version: Some(self.settings_version),
             recovery_request_id: result.recovery_request_id.clone(),
             duration_ms: Some(self.start.elapsed().as_millis().min(i32::MAX as u128) as i32),
             image_path: None,
             error_message: result.error.clone(),
-        }
+        };
+        event.fill_payload_view();
+        event
     }
 
     pub(super) async fn finish(self, result: ProcessingResult) {

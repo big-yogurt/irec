@@ -28,6 +28,8 @@ pub(crate) struct Candidate {
     pub crop: Option<Arc<Frame>>,
     #[serde(skip)]
     pub restored: Option<Arc<Frame>>,
+    #[serde(skip)]
+    pub recovery_diagnostics: Option<crate::recovery_client::proto::RecoveryDiagnostics>,
 }
 
 #[derive(Clone)]
@@ -111,7 +113,7 @@ impl CameraControl {
         let Some(state) = cameras.get_mut(&image.camera_id) else {
             return;
         };
-        if !state.active || !state.monitor.observing() {
+        if !state.active || state.quarantine || !state.monitor.observing() {
             return;
         }
         let monitor = &mut state.monitor;
@@ -174,6 +176,7 @@ mod tests {
             },
             crop: Some(image.clone()),
             restored: Some(image.clone()),
+            recovery_diagnostics: None,
         };
         control.show_frame(image.clone(), 3, vec![mark(3)]);
         control.finish_mark("test", mark(2));

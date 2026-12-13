@@ -19,6 +19,8 @@ pub struct Inner {
     pub cameras: Arc<crate::sources::CameraControl>,
     pub backup: Option<Arc<crate::backup::BackupService>>,
     pub metrics: Arc<crate::pipeline::Stats>,
+    pub training_root: std::path::PathBuf,
+    pub inspector: Option<std::sync::Arc<crate::inspect::Inspector>>,
 }
 
 /// Проверенные полномочия текущего запроса.

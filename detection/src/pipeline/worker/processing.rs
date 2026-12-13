@@ -144,6 +144,7 @@ impl Worker {
                 result.timings.decode_us = decoding.elapsed().as_micros() as u64;
                 result.attempts = outcome.attempts;
                 result.code = outcome.text;
+                result.code_bytes = outcome.bytes;
                 result.encoding = outcome.encoding;
                 if result.code.is_some() {
                     result.state = ScanEventState::Decoded;

@@ -39,9 +39,11 @@ pub struct AttemptResult {
 /// Результат чтения области: текст кода или журнал попыток.
 #[derive(Debug)]
 pub struct ReadOutcome {
-    /// Прочитанный текст (None, если не удалось).
+    /// Прочитанный текст или hex (None, если не удалось).
     pub text: Option<String>,
     pub encoding: Option<CodeEncoding>,
+    /// Точные байты полезной нагрузки, без обрезки и замены.
+    pub bytes: Option<Vec<u8>>,
     /// Журнал всех попыток (для записи в БД).
     pub attempts: Vec<AttemptResult>,
 }
@@ -133,7 +135,7 @@ impl Reader {
             let duration = attempt_start.elapsed().as_millis() as i32;
 
             match result {
-                Ok((text, encoding)) => {
+                Ok((text, encoding, bytes)) => {
                     attempts.push(AttemptResult {
                         transform: variant_name(&variant).to_string(),
                         success: true,
@@ -143,6 +145,7 @@ impl Reader {
                     return ReadOutcome {
                         text: Some(text),
                         encoding: Some(encoding),
+                        bytes: Some(bytes),
                         attempts,
                     };
                 }
@@ -160,6 +163,7 @@ impl Reader {
         ReadOutcome {
             text: None,
             encoding: None,
+            bytes: None,
             attempts,
         }
     }

@@ -156,7 +156,7 @@ async fn main() -> anyhow::Result<()> {
             let restored = match (&recovery, crop, &code) {
                 (Some(client), Some(crop), None) => {
                     let request = uuid::Uuid::new_v4().to_string();
-                    let fixed = client.fix(&crop, &request, 0).await?;
+                    let (fixed, _) = client.fix(&crop, &request, 0).await?;
                     Some(reader.read_roi(&cropper.quiet_zone(&fixed)).text)
                 }
                 _ => None,

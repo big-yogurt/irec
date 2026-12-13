@@ -7,6 +7,9 @@ pub(super) use create_camera::create_camera;
 mod deactivate_camera;
 pub(super) use deactivate_camera::deactivate_camera;
 
+mod update_camera;
+pub(super) use update_camera::update_camera;
+
 mod control_frame;
 pub(super) use control_frame::control_frame;
 

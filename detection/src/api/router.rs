@@ -19,6 +19,7 @@ mod backups;
 mod cameras;
 mod events;
 mod health;
+mod inspect_media;
 mod keys;
 mod metrics;
 mod models;
@@ -27,11 +28,12 @@ mod reports;
 mod retrain;
 mod session;
 mod thresholds;
+mod training;
 
 use self::{
     cameras::{
         calibrate, control_frame, control_image, create_camera, deactivate_camera, list_cameras,
-        monitor,
+        monitor, update_camera,
     },
     events::list_events,
     health::health,
@@ -53,6 +55,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/session", get(session))
         .route("/api/metrics", get(metrics))
         .route("/api/events", get(list_events))
+        .route("/api/events/export", get(events::export_events))
         .route("/api/events/{id}/image", get(events::diagnostic))
         .route("/api/stats", get(stats))
         .route("/api/report/export", get(export_report))
@@ -74,7 +77,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/cameras/{ext}",
-            axum::routing::delete(deactivate_camera),
+            axum::routing::delete(deactivate_camera).patch(update_camera),
         )
         .route(
             "/api/cameras/{ext}/calibration",
@@ -82,11 +85,37 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/cameras/{ext}/calibration/frame", get(control_image))
         .route("/api/cameras/{ext}/monitor", get(monitor))
+        .route(
+            "/api/inspect",
+            post(inspect_media::inspect_media)
+                .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024)),
+        )
         // Версии модели (админ публикует, все видят):
         .route("/api/models", get(list_models).post(register_model))
         .route("/api/models/{id}/publish", post(publish_model))
         // Запросы на дообучение (инженер):
         .route("/api/retrain", get(list_retrain).post(create_retrain))
+        .route(
+            "/api/training/datasets",
+            get(training::list_datasets).post(training::create_dataset),
+        )
+        .route(
+            "/api/training/jobs",
+            get(training::list_jobs).post(training::create_job),
+        )
+        .route("/api/training/jobs/{id}", get(training::get_job))
+        .route(
+            "/api/training/jobs/{id}/cancel",
+            axum::routing::post(training::cancel_job),
+        )
+        .route(
+            "/api/training/jobs/{id}/restart",
+            axum::routing::post(training::restart_job),
+        )
+        .route(
+            "/api/training/jobs/{id}/publish",
+            axum::routing::post(training::publish_job),
+        )
         .route("/api/backups", post(backups::start))
         .route("/api/backups/{id}", get(backups::status))
         // Middleware авторизации на все закрытые маршруты:

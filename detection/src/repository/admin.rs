@@ -13,6 +13,14 @@ pub struct CameraRecord {
     pub calibration: serde_json::Value,
     pub settings_version: i32,
     pub active: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_fps: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_fps: Option<f64>,
 }
 
 /// Версия модели детекции.

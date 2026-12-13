@@ -101,7 +101,11 @@ impl Pipeline {
 
         let shared = Arc::new(Shared {
             cameras: self.camera_control.clone(),
-            server: CodeServer::start(&self.settings.websocket, self.keys.clone()).await?,
+            server: {
+                let server = CodeServer::start(&self.settings.websocket, self.keys.clone()).await?;
+                self.camera_control.bind_notices(server.notices());
+                server
+            },
             preview: Preview::new(self.settings.preview),
             stats: self.stats.clone(),
             localization_alerts: super::alerts::LocalizationAlerts::new(
@@ -135,8 +139,14 @@ impl Pipeline {
                 .iter()
                 .map(|camera| camera.id().to_owned())
                 .collect();
-            let mut sources = std::collections::HashMap::new();
-            let mut refresh = tokio::time::interval(Duration::from_secs(3));
+            struct LiveSource {
+                revision: i32,
+                capture: crate::sources::CamerasHandle,
+                worker: tokio::task::JoinHandle<()>,
+            }
+            let mut sources: std::collections::HashMap<String, LiveSource> =
+                std::collections::HashMap::new();
+            let mut refresh = tokio::time::interval(Duration::from_millis(500));
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
@@ -146,38 +156,72 @@ impl Pipeline {
                 let Ok(profiles) = repo.source_addresses().await else {
                     continue;
                 };
-                // Drop the capture handle when an API source is deactivated.
-                // This releases exclusive V4L2 devices for other applications.
-                sources.retain(|id, _| {
-                    let keep = profiles.iter().any(|(key, _, _)| key == id);
-                    if !keep {
-                        active.remove(id);
+                // Остановить чтение, если источник деактивирован или ревизия сменилась.
+                let stale: Vec<String> = sources
+                    .iter()
+                    .filter(|(id, live)| {
+                        profiles
+                            .iter()
+                            .find(|profile| &profile.id == *id)
+                            .is_none_or(|profile| profile.revision != live.revision)
+                    })
+                    .map(|(id, _)| id.clone())
+                    .collect();
+                for id in stale {
+                    if let Some(live) = sources.remove(&id) {
+                        drop(live.capture);
+                        live.worker.abort();
+                        active.remove(&id);
+                        self.camera_control.quarantine(&id);
                     }
-                    keep
-                });
+                }
                 handles.retain(|worker| !worker.is_finished());
-                for (id, kind, address) in profiles {
-                    if active.contains(&id) {
+                for profile in profiles {
+                    if active.contains(&profile.id) {
                         continue;
                     }
-                    let Some(camera) = CameraConfig::from_address(&id, &kind, &address) else {
-                        tracing::warn!(camera = %id, "invalid saved source");
+                    let Some(camera) =
+                        CameraConfig::from_address(&profile.id, &profile.kind, &profile.address)
+                    else {
+                        tracing::warn!(camera = %profile.id, "invalid saved source");
                         continue;
                     };
                     let Ok(records) = repo.list_cameras().await else {
                         continue;
                     };
-                    let (streams, source) =
-                        crate::sources::Cameras::single(&camera)?.spawn(&self.settings.pipeline);
+                    let mut pace = self.settings.pipeline.clone();
+                    if let Some(fps) = profile.process_fps {
+                        pace.cold_fps = fps;
+                        pace.hot_fps = fps;
+                    }
+                    let (streams, capture) = crate::sources::Cameras::single(&camera)?.spawn(&pace);
+                    let mut worker = None;
                     for stream in streams {
-                        handles.push(
+                        worker = Some(
                             self.start_worker(stream, &camera, &records, &shared)
                                 .await?,
                         );
                     }
-                    active.insert(id.clone());
-                    sources.insert(id, source);
+                    let Some(worker) = worker else { continue };
+                    self.camera_control.set_rates(
+                        &profile.id,
+                        profile.process_fps,
+                        profile.stream_fps,
+                    );
+                    active.insert(profile.id.clone());
+                    sources.insert(
+                        profile.id,
+                        LiveSource {
+                            revision: profile.revision,
+                            capture,
+                            worker,
+                        },
+                    );
                 }
+            }
+            for (_, live) in sources {
+                drop(live.capture);
+                live.worker.abort();
             }
         }
 
@@ -209,10 +253,26 @@ impl Pipeline {
                 .iter()
                 .find(|saved| saved.external_id == stream.id),
         );
-        if let Some(repo) = &self.repository
-            && let Err(error) = repo.ensure_camera_source(&stream.id, kind).await
-        {
-            tracing::warn!(camera = %stream.id, %error, "camera registration unavailable");
+        self.camera_control
+            .bind_pace(&stream.id, stream.pace.clone());
+        if let Some(repo) = &self.repository {
+            if let Err(error) = repo.ensure_camera_source(&stream.id, kind).await {
+                tracing::warn!(camera = %stream.id, %error, "camera registration unavailable");
+            }
+            match repo.source_addresses().await {
+                Ok(profiles) => {
+                    if let Some(profile) = profiles.iter().find(|profile| profile.id == stream.id) {
+                        self.camera_control.set_rates(
+                            &stream.id,
+                            profile.process_fps,
+                            profile.stream_fps,
+                        );
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(camera = %stream.id, %error, "saved rates unavailable");
+                }
+            }
         }
         let worker = Worker::new(
             &self.settings,

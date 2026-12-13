@@ -56,8 +56,8 @@ impl FrameSender {
 pub struct CamPace {
     start: Instant,
     hot_until_ms: AtomicU64,
-    cold: Duration,
-    hot: Duration,
+    cold_ns: AtomicU64,
+    hot_ns: AtomicU64,
     hold: Duration,
 }
 
@@ -66,10 +66,16 @@ impl CamPace {
         Arc::new(Self {
             start: Instant::now(),
             hot_until_ms: AtomicU64::new(0),
-            cold: interval_of(cold_fps),
-            hot: interval_of(hot_fps),
+            cold_ns: AtomicU64::new(ns_of(cold_fps)),
+            hot_ns: AtomicU64::new(ns_of(hot_fps)),
             hold: Duration::from_millis(hot_hold_ms),
         })
+    }
+
+    pub fn set_fps(&self, fps: f64) {
+        let ns = ns_of(fps);
+        self.cold_ns.store(ns, Ordering::Relaxed);
+        self.hot_ns.store(ns, Ordering::Relaxed);
     }
 
     fn now_ms(&self) -> u64 {
@@ -88,18 +94,21 @@ impl CamPace {
 
     // Минимальный интервал между кадрами при текущем режиме
     pub fn interval(&self) -> Duration {
-        if self.is_hot() {
-            return self.hot;
-        }
-        self.cold
+        let ns = if self.is_hot() {
+            self.hot_ns.load(Ordering::Relaxed)
+        } else {
+            self.cold_ns.load(Ordering::Relaxed)
+        };
+        Duration::from_nanos(ns)
     }
 }
 
-fn interval_of(fps: f64) -> Duration {
+fn ns_of(fps: f64) -> u64 {
     if fps > 0.0 {
-        return Duration::from_secs_f64(1.0 / fps);
+        (1_000_000_000.0 / fps) as u64
+    } else {
+        0
     }
-    Duration::ZERO
 }
 
 #[derive(Clone, Default)]

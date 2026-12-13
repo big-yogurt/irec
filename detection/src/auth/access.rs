@@ -30,6 +30,7 @@ impl Role {
                     | Operation::ManageKeys
                     | Operation::ConfigureCameras
                     | Operation::CreateBackup
+                    | Operation::ManageTraining
             ),
             Role::Admin => op != Operation::RequestRetrain,
         }
@@ -58,6 +59,10 @@ pub enum Operation {
     /// Экспорт отчёта.
     ExportReport,
     CreateBackup,
+    /// Запуск, остановка и выпуск модели из задания обучения.
+    ManageTraining,
+    /// Просмотр своих заданий и разрешённых результатов.
+    ViewTraining,
 }
 
 #[derive(Clone, Debug)]
@@ -92,6 +97,12 @@ mod tests {
         assert!(!Role::Operator.allows(Operation::ManageKeys));
         assert!(!Role::Operator.allows(Operation::PublishModel));
         assert!(!Role::Operator.allows(Operation::RequestRetrain));
+        assert!(!Role::Operator.allows(Operation::ManageTraining));
+        assert!(!Role::Operator.allows(Operation::ViewTraining));
+        assert!(!Role::Engineer.allows(Operation::ManageTraining));
+        assert!(Role::Engineer.allows(Operation::ViewTraining));
+        assert!(Role::Admin.allows(Operation::ManageTraining));
+        assert!(Role::Admin.allows(Operation::ViewTraining));
 
         // Инженер управляет порогами и создаёт запросы на дообучение.
         assert!(!Role::Engineer.allows(Operation::ConfigureCameras));

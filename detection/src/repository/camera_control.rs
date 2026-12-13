@@ -5,14 +5,29 @@ use super::Repository;
 impl Repository {
     pub async fn ensure_camera_source(&self, id: &str, kind: &str) -> Result<(), sqlx::Error> {
         let pool = self.pool_ref().ok_or(sqlx::Error::PoolClosed)?;
+        let mut tx = pool.begin().await?;
         sqlx::query(
             "INSERT INTO cameras (external_id, kind, display_name) VALUES ($1, $2, $1)
                      ON CONFLICT (external_id) DO NOTHING",
         )
         .bind(id)
         .bind(kind)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+        if kind == "demo" {
+            let camera_id: i64 = sqlx::query_scalar("SELECT id FROM cameras WHERE external_id=$1")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+            sqlx::query(
+                "INSERT INTO camera_sources (camera_id, address) VALUES ($1, 'demo')
+                         ON CONFLICT (camera_id) DO NOTHING",
+            )
+            .bind(camera_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

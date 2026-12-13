@@ -142,6 +142,9 @@ async fn camera_keys_journal_statistics_and_retrain_use_real_router() {
         corners: None,
         code: Some("ARCH-FIXTURE".into()),
         code_encoding: Some(CodeEncoding::Utf8),
+        code_bytes: None,
+        code_hex: None,
+        code_length: None,
         model_version: None,
         settings_version: None,
         recovery_request_id: None,
@@ -267,13 +270,15 @@ async fn camera_source_is_persistent_and_rejects_embedded_credentials() {
     f.post("/api/cameras", &f.admin, body(url), StatusCode::CONFLICT)
         .await;
     let sources = f.repo.source_addresses().await.unwrap();
-    assert!(sources.contains(&(camera.clone(), "rtsp".to_owned(), url.to_owned())));
     assert!(
-        !f.get("/api/cameras", &f.admin)
-            .await
-            .to_string()
-            .contains(url)
+        sources
+            .iter()
+            .any(|row| row.id == camera && row.kind == "rtsp" && row.address == url)
     );
+    let listed = f.get("/api/cameras", &f.admin).await.to_string();
+    assert!(!listed.contains("user:pass"));
+    assert!(!listed.contains("token=abc"));
+    assert!(listed.contains("rtsp://localhost:8554/live"));
     f.call(
         "DELETE",
         &format!("/api/cameras/{camera}"),
@@ -288,7 +293,7 @@ async fn camera_source_is_persistent_and_rejects_embedded_credentials() {
             .await
             .unwrap()
             .iter()
-            .any(|row| row.0 == camera)
+            .any(|row| row.id == camera)
     );
 }
 
@@ -338,9 +343,77 @@ async fn usb_source_is_admin_only_and_persists_capture_options() {
     .await;
     f.post(path, &f.admin, body(address), StatusCode::CREATED)
         .await;
-    assert!(f.repo.source_addresses().await.unwrap().contains(&(
-        camera,
-        "usb".into(),
-        address.into()
-    )));
+    assert!(
+        f.repo
+            .source_addresses()
+            .await
+            .unwrap()
+            .iter()
+            .any(|row| { row.id == camera && row.kind == "usb" && row.address == address })
+    );
+}
+
+#[tokio::test]
+async fn patch_camera_rejects_stale_revision_and_keeps_usb_geometry() {
+    let f = Fixture::new(None).await;
+    let camera = format!("live-{}", Uuid::new_v4());
+    f.post(
+        "/api/cameras",
+        &f.admin,
+        json!({
+            "external_id": camera,
+            "kind": "usb",
+            "address": "/dev/video2?size=640x480&fps=15"
+        }),
+        StatusCode::CREATED,
+    )
+    .await;
+    let listed = f.get("/api/cameras", &f.admin).await;
+    let row = listed["cameras"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["external_id"] == camera)
+        .cloned()
+        .unwrap();
+    let revision = row["revision"].as_i64().unwrap();
+    f.call(
+        "PATCH",
+        &format!("/api/cameras/{camera}"),
+        &f.engineer,
+        json!({"expected_revision": revision, "process_fps": 4.0}),
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    f.call(
+        "PATCH",
+        &format!("/api/cameras/{camera}"),
+        &f.admin,
+        json!({"expected_revision": revision + 9, "process_fps": 4.0}),
+        StatusCode::CONFLICT,
+    )
+    .await;
+    let updated = serde_json::from_slice::<Value>(
+        &f.call(
+            "PATCH",
+            &format!("/api/cameras/{camera}"),
+            &f.admin,
+            json!({"expected_revision": revision, "process_fps": 4.0, "stream_fps": 20.0}),
+            StatusCode::OK,
+        )
+        .await,
+    )
+    .unwrap();
+    assert_eq!(updated["calibration_reset"], false);
+    assert_eq!(updated["revision"], revision + 1);
+    let source = f
+        .repo
+        .source_addresses()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.id == camera)
+        .unwrap();
+    assert!(source.address.contains("size=640x480"));
+    assert!(source.address.contains("fps=20"));
 }

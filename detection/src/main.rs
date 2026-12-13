@@ -91,13 +91,21 @@ async fn main() -> anyhow::Result<()> {
             repository: Some(repository.clone()),
             keys: keys.clone(),
             thresholds: thresholds.clone(),
-            models: Some(models),
+            models: Some(models.clone()),
             cameras: camera_control.clone(),
             backup,
             metrics: pipeline.stats(),
+            training_root: std::path::PathBuf::from(&db_dir).join("training"),
+            inspector: Some(Arc::new(rdm_vision::inspect::Inspector::new(
+                &settings,
+                models.clone(),
+                thresholds.clone(),
+            ))),
         }),
     });
 
+    let training_task =
+        rdm_vision::training::spawn(repository.clone(), std::path::PathBuf::from(&db_dir));
     let api_router = build_router(app_state);
     let listener = tokio::net::TcpListener::bind(&api_bind).await?;
     tracing::info!(bind = %api_bind, "api server listening");
@@ -167,6 +175,8 @@ async fn main() -> anyhow::Result<()> {
 
     api_handle.abort();
     flush_handle.abort();
+    training_task.abort();
+    let _ = repository.interrupt_running_training().await;
     let _ = stop_pipeline.send(());
     handle.shutdown();
     // Wait for the last frame and recovery writes before Tokio drops the DB runtime.

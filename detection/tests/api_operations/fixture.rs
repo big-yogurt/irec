@@ -64,6 +64,8 @@ impl Fixture {
                 cameras: cameras.clone(),
                 backup: Some(backup),
                 metrics: Arc::new(Stats::default()),
+                training_root: data.join("training"),
+                inspector: None,
             }),
         }));
         Self {

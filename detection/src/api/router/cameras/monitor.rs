@@ -29,28 +29,82 @@ pub(super) fn allowed(role: &AuthRole, id: &str) -> bool {
 }
 
 fn jpeg(frame: &Frame, max: u32) -> Option<String> {
-    let gray = crate::preprocess::Prepare::grayscale(frame);
-    let mut image = image::GrayImage::from_raw(gray.width, gray.height, gray.data)?;
-    if image.width().max(image.height()) > max {
-        let scale = max as f64 / image.width().max(image.height()) as f64;
-        image = image::imageops::resize(
-            &image,
-            ((image.width() as f64 * scale) as u32).max(1),
-            ((image.height() as f64 * scale) as u32).max(1),
-            image::imageops::FilterType::Nearest,
-        );
-    }
+    let edge = frame.width.max(frame.height).max(1);
+    let scale = if edge > max {
+        max as f32 / edge as f32
+    } else {
+        1.0
+    };
+    let width = ((frame.width as f32) * scale).max(1.0) as u32;
+    let height = ((frame.height as f32) * scale).max(1.0) as u32;
     let mut bytes = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 85)
-        .encode_image(&image)
-        .ok()?;
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 85);
+    match frame.format {
+        crate::data::PixelFormat::Gray8 => {
+            let mut image =
+                image::GrayImage::from_raw(frame.width, frame.height, frame.data.clone())?;
+            if scale < 1.0 {
+                image = image::imageops::resize(
+                    &image,
+                    width,
+                    height,
+                    image::imageops::FilterType::Triangle,
+                );
+            }
+            encoder.encode_image(&image).ok()?;
+        }
+        crate::data::PixelFormat::Rgb8 | crate::data::PixelFormat::Bgr8 => {
+            let rgb = if frame.format == crate::data::PixelFormat::Bgr8 {
+                frame
+                    .data
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
+                    .collect()
+            } else {
+                frame.data.clone()
+            };
+            let mut image = image::RgbImage::from_raw(frame.width, frame.height, rgb)?;
+            if scale < 1.0 {
+                image = image::imageops::resize(
+                    &image,
+                    width,
+                    height,
+                    image::imageops::FilterType::Triangle,
+                );
+            }
+            encoder.encode_image(&image).ok()?;
+        }
+    }
     Some(STANDARD.encode(bytes))
+}
+
+fn png_b64(bytes: &[u8]) -> Option<String> {
+    (!bytes.is_empty()).then(|| STANDARD.encode(bytes))
 }
 
 fn detail(mark: &Candidate) -> Value {
     let mut value = json!(mark);
-    value["crop"] = json!(mark.crop.as_deref().and_then(|f| jpeg(f, 320)));
-    value["restored"] = json!(mark.restored.as_deref().and_then(|f| jpeg(f, 320)));
+    value["crop"] = json!(mark.crop.as_deref().and_then(|f| jpeg(f, 720)));
+    value["restored"] = json!(mark.restored.as_deref().and_then(|f| jpeg(f, 720)));
+    if let Some(trace) = &mark.recovery_diagnostics {
+        value["diagnostics"] = json!({
+            "input": png_b64(&trace.input_png),
+            "preprocess": png_b64(&trace.preprocess_png),
+            "mask": png_b64(&trace.mask_png),
+            "estimated_grid": png_b64(&trace.estimated_grid_png),
+            "output": png_b64(&trace.output_png),
+            "input_width": trace.input_width,
+            "input_height": trace.input_height,
+            "output_width": trace.output_width,
+            "output_height": trace.output_height,
+            "preprocess_ms": trace.preprocess_ms,
+            "inference_ms": trace.inference_ms,
+            "grid_ms": trace.grid_ms,
+            "grid_note": trace.grid_note,
+        });
+    }
     value
 }
 
@@ -74,10 +128,17 @@ pub(in crate::api::router) async fn monitor(
     if !allowed(&role, &id) {
         return forbidden(&request_id);
     }
+    let (process_fps, stream_fps, capture_fps, generation) = state.inner.cameras.rate_view(&id);
     let Some(snapshot) = state.inner.cameras.snapshot(&id) else {
         return (
             [(header::CACHE_CONTROL, "no-store")],
-            Json(json!({"available":false})),
+            Json(json!({
+                "available": false,
+                "generation": generation,
+                "process_fps_requested": process_fps,
+                "stream_fps_requested": stream_fps,
+                "stream_fps_actual": capture_fps,
+            })),
         )
             .into_response();
     };
@@ -98,8 +159,14 @@ pub(in crate::api::router) async fn monitor(
     {
         Ok(Some(mut value)) => {
             value["available"] = json!(true);
+            value["camera_id"] = json!(id);
             value["mode"] = json!(mode);
             value["reason"] = json!(reason);
+            value["generation"] = json!(generation);
+            value["process_fps_requested"] = json!(process_fps);
+            value["stream_fps_requested"] = json!(stream_fps);
+            value["stream_fps_actual"] = json!(capture_fps);
+            value["processing_fps"] = value["fps"].clone();
             ([(header::CACHE_CONTROL, "private, no-store")], Json(value)).into_response()
         }
         _ => error_response(

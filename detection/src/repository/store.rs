@@ -239,11 +239,12 @@ impl Repository {
         query(
             "INSERT INTO scan_events
                 (id, camera_id, frame_index, captured_at, state, corners, code,
-                 code_encoding, model_version, settings_version, recovery_request_id,
+                 code_encoding, code_bytes, model_version, settings_version, recovery_request_id,
                  duration_ms, image_path, error_message)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
              ON CONFLICT (id) DO UPDATE SET
                  state=EXCLUDED.state, code=EXCLUDED.code, code_encoding=EXCLUDED.code_encoding,
+                 code_bytes=EXCLUDED.code_bytes,
                  duration_ms=EXCLUDED.duration_ms, image_path=EXCLUDED.image_path,
                  error_message=EXCLUDED.error_message
              WHERE (scan_events.state = 'recovery_pending'
@@ -259,6 +260,7 @@ impl Repository {
         .bind(corners_json)
         .bind(&event.code)
         .bind(encoding_str)
+        .bind(event.code_bytes.as_deref())
         .bind(event.model_version)
         .bind(event.settings_version)
         .bind(&event.recovery_request_id)

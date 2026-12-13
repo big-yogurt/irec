@@ -68,6 +68,35 @@ pub enum CodeEncoding {
     Base64,
 }
 
+impl ScanEvent {
+    /// Заполнить hex и длину из точных байт, не меняя сохранённый текст.
+    pub fn fill_payload_view(&mut self) {
+        if let Some(bytes) = &self.code_bytes {
+            self.code_length = Some(bytes.len() as u32);
+            self.code_hex = Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect());
+            return;
+        }
+        let Some(code) = &self.code else {
+            return;
+        };
+        if self.code_encoding == Some(CodeEncoding::Hex)
+            && code.len() % 2 == 0
+            && code.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            self.code_hex = Some(code.to_ascii_lowercase());
+            self.code_length = Some((code.len() / 2) as u32);
+        } else {
+            self.code_hex = Some(
+                code.as_bytes()
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect(),
+            );
+            self.code_length = Some(code.len() as u32);
+        }
+    }
+}
+
 impl CodeEncoding {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -100,6 +129,13 @@ pub struct ScanEvent {
     pub corners: Option<Corners>,
     pub code: Option<String>,
     pub code_encoding: Option<CodeEncoding>,
+    /// Точные байты. В JSON не сериализуются: клиент получает code_hex.
+    #[serde(default, skip_serializing)]
+    pub code_bytes: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_hex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_length: Option<u32>,
     pub model_version: Option<i32>,
     pub settings_version: Option<i32>,
     pub recovery_request_id: Option<String>,

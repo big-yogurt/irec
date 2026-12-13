@@ -134,6 +134,12 @@ impl CameraConfig {
                     ..Default::default()
                 }))
             }
+            "demo" => {
+                if address != "demo" {
+                    return None;
+                }
+                Some(Self::Demo { id: id.into() })
+            }
             _ => None,
         }
     }
@@ -182,6 +188,108 @@ impl UsbConfig {
         }
         (parts.next().is_none() && cfg.valid()).then_some(cfg)
     }
+
+    fn canonical_address(&self) -> String {
+        let mut query = Vec::new();
+        if let Some(size) = &self.size {
+            query.push(format!("size={size}"));
+        }
+        if let Some(fps) = self.fps {
+            query.push(format!("fps={fps}"));
+        }
+        if query.is_empty() {
+            self.device.clone()
+        } else {
+            format!("{}?{}", self.device, query.join("&"))
+        }
+    }
+}
+
+pub struct SourcePlan {
+    pub address: String,
+    pub process_fps: Option<f64>,
+    pub stream_fps: Option<f64>,
+    pub calibration_reset: bool,
+}
+
+pub fn public_address(kind: &str, address: &str) -> String {
+    if kind == "rtsp"
+        && let Ok(mut url) = url::Url::parse(address)
+    {
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
+        url.set_query(None);
+        return url.to_string();
+    }
+    address
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(2048)
+        .collect()
+}
+
+fn geometry(kind: &str, address: &str) -> Option<String> {
+    match CameraConfig::from_address("id", kind, address)? {
+        CameraConfig::Usb(cfg) => Some(format!(
+            "usb:{}:{}",
+            cfg.device,
+            cfg.size.unwrap_or_default()
+        )),
+        CameraConfig::Rtsp(cfg) => Some(format!("rtsp:{}", cfg.url)),
+        CameraConfig::Gige(cfg) => Some(format!("gige:{}", cfg.address)),
+        CameraConfig::Demo { .. } => Some("demo".into()),
+    }
+}
+
+/// Собрать новое описание источника. None — параметры не прошли проверку.
+pub fn plan_source_change(
+    kind: &str,
+    current_address: &str,
+    current_process: Option<f64>,
+    current_stream: Option<f64>,
+    address: Option<&str>,
+    process_fps: Option<f64>,
+    stream_fps: Option<f64>,
+) -> Option<SourcePlan> {
+    if let Some(fps) = process_fps
+        && (!(0.2..=60.0).contains(&fps) || !fps.is_finite())
+    {
+        return None;
+    }
+    if let Some(fps) = stream_fps
+        && (!(0.2..=120.0).contains(&fps) || !fps.is_finite())
+    {
+        return None;
+    }
+    let mut next = address.unwrap_or(current_address).to_owned();
+    if let Some(fps) = stream_fps.filter(|_| kind == "usb") {
+        let mut cfg = UsbConfig::parse("id", &next)?;
+        let rounded = fps.round() as u16;
+        if !(1..=120).contains(&rounded) {
+            return None;
+        }
+        cfg.fps = Some(rounded);
+        if !cfg.valid() {
+            return None;
+        }
+        next = cfg.canonical_address();
+    }
+    CameraConfig::from_address("id", kind, &next)?;
+    let calibration_reset = geometry(kind, current_address)? != geometry(kind, &next)?;
+    let stream_fps = if kind == "usb" {
+        UsbConfig::parse("id", &next)
+            .and_then(|cfg| cfg.fps.map(f64::from))
+            .or(stream_fps)
+            .or(current_stream)
+    } else {
+        stream_fps.or(current_stream)
+    };
+    Some(SourcePlan {
+        address: next,
+        process_fps: process_fps.or(current_process),
+        stream_fps,
+        calibration_reset,
+    })
 }
 
 #[test]
@@ -199,4 +307,64 @@ fn usb_profiles_are_restricted_to_video_nodes() {
     ] {
         assert!(CameraConfig::from_address("test", "usb", s).is_none());
     }
+}
+
+#[test]
+fn fps_change_keeps_usb_geometry_and_hides_nothing_secret() {
+    let plan = plan_source_change(
+        "usb",
+        "/dev/video2?size=640x480&fps=15",
+        Some(4.0),
+        Some(15.0),
+        None,
+        Some(2.0),
+        Some(10.0),
+    )
+    .unwrap();
+    assert!(!plan.calibration_reset);
+    assert_eq!(plan.address, "/dev/video2?size=640x480&fps=10");
+    assert_eq!(plan.process_fps, Some(2.0));
+    let moved = plan_source_change(
+        "usb",
+        "/dev/video2?size=640x480",
+        None,
+        None,
+        Some("/dev/video3?size=1280x720"),
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(moved.calibration_reset);
+    assert!(
+        plan_source_change(
+            "rtsp",
+            "rtsp://cam/a",
+            None,
+            None,
+            Some("rtsp://user:secret@cam/a"),
+            None,
+            None
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn demo_fps_change_keeps_source_and_rejects_address() {
+    let plan = plan_source_change("demo", "demo", Some(4.0), None, None, Some(2.0), None).unwrap();
+    assert!(!plan.calibration_reset);
+    assert_eq!(plan.address, "demo");
+    assert_eq!(plan.process_fps, Some(2.0));
+    assert!(
+        plan_source_change(
+            "demo",
+            "demo",
+            None,
+            None,
+            Some("rtsp://127.0.0.1/live"),
+            None,
+            None
+        )
+        .is_none()
+    );
 }

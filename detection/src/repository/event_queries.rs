@@ -42,7 +42,8 @@ impl Repository {
                     (EXTRACT(EPOCH FROM e.captured_at) * 1000)::float8 AS captured_at,
                     e.state, e.corners, e.code, e.code_encoding,
                     e.model_version, e.settings_version, e.recovery_request_id,
-                    e.duration_ms, e.image_path, e.error_message, c.external_id, e.revision
+                    e.duration_ms, e.image_path, e.error_message, c.external_id, e.revision,
+                    e.code_bytes
              FROM scan_events e
              JOIN cameras c ON c.id = e.camera_id
              WHERE ($1::text IS NULL OR c.external_id = $1)
@@ -66,7 +67,7 @@ impl Repository {
         .map_err(|e| format!("list_events: {e}"))?;
 
         let cursor = if let Some(previous) = after {
-            rows.last().map_or(previous, |row| row.15)
+            rows.last().map_or(previous, |row| row.revision)
         } else {
             watermark
         };
@@ -94,10 +95,10 @@ impl Repository {
         };
         let rows = query_as::<_, EventRow>(
             "SELECT e.id, e.camera_id, e.frame_index,
-                    (EXTRACT(EPOCH FROM e.captured_at) * 1000)::float8,
+                    (EXTRACT(EPOCH FROM e.captured_at) * 1000)::float8 AS captured_at,
                     e.state, e.corners, e.code, e.code_encoding, e.model_version,
                     e.settings_version, e.recovery_request_id, e.duration_ms, e.image_path,
-                    e.error_message, c.external_id, e.revision
+                    e.error_message, c.external_id, e.revision, e.code_bytes
              FROM scan_events e JOIN cameras c ON c.id=e.camera_id
              WHERE (e.created_at, e.id) > ($1, $2)
                AND ($3::text IS NULL OR c.external_id=$3)
@@ -188,60 +189,104 @@ impl Repository {
 
         Ok(out)
     }
+
+    pub async fn export_event_csv_in_scope(
+        &self,
+        from: i64,
+        to: i64,
+        cameras: Option<&[String]>,
+    ) -> Result<String, String> {
+        let filter = ScanFilter {
+            camera_external_id: None,
+            from_unix_millis: Some(from),
+            to_unix_millis: Some(to),
+            limit: Some(500),
+            offset: Some(0),
+        };
+        let events = self.list_events_in_scope(&filter, cameras).await?;
+        let mut out = String::from("id,camera,state,code,code_hex,code_length,captured_at\r\n");
+        for event in events {
+            use std::fmt::Write as _;
+            let _ = write!(
+                out,
+                "{},{},{},{},{},{},{}\r\n",
+                event.id.unwrap_or(0),
+                csv_cell(event.camera_external_id.as_deref().unwrap_or("")),
+                event.state.as_str(),
+                csv_cell(event.code.as_deref().unwrap_or("")),
+                csv_cell(event.code_hex.as_deref().unwrap_or("")),
+                event.code_length.unwrap_or(0),
+                event.captured_at
+            );
+        }
+        Ok(out)
+    }
 }
 
-type EventRow = (
-    i64,                       // id
-    i64,                       // camera ID
-    i64,                       // frame_index
-    f64,                       // captured_at (ms)
-    String,                    // state
-    Option<serde_json::Value>, // corners
-    Option<String>,            // code
-    Option<String>,            // code_encoding
-    Option<i32>,               // model_version
-    Option<i32>,               // settings_version
-    Option<String>,            // recovery_request_id
-    Option<i32>,               // duration_ms
-    Option<String>,            // image_path
-    Option<String>,            // error_message
-    String,                    // camera external ID
-    i64,                       // revision
-);
+#[derive(sqlx::FromRow)]
+struct EventRow {
+    id: i64,
+    camera_id: i64,
+    frame_index: i64,
+    captured_at: f64,
+    state: String,
+    corners: Option<serde_json::Value>,
+    code: Option<String>,
+    code_encoding: Option<String>,
+    model_version: Option<i32>,
+    settings_version: Option<i32>,
+    recovery_request_id: Option<String>,
+    duration_ms: Option<i32>,
+    image_path: Option<String>,
+    error_message: Option<String>,
+    external_id: String,
+    revision: i64,
+    code_bytes: Option<Vec<u8>>,
+}
 
-fn csv_cell(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
+pub(crate) fn csv_cell(value: &str) -> String {
+    let guarded = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
     } else {
         value.to_owned()
+    };
+    if guarded.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", guarded.replace('"', "\"\""))
+    } else {
+        guarded
     }
 }
 
 fn row_to_event(row: EventRow) -> ScanEvent {
-    ScanEvent {
-        id: Some(row.0),
-        camera_id: row.1,
-        camera_external_id: Some(row.14),
-        frame_index: row.2,
-        captured_at: row.3 as i64,
-        state: ScanEventState::parse(&row.4).unwrap_or(ScanEventState::Error),
+    let mut event = ScanEvent {
+        id: Some(row.id),
+        camera_id: row.camera_id,
+        camera_external_id: Some(row.external_id),
+        frame_index: row.frame_index,
+        captured_at: row.captured_at as i64,
+        state: ScanEventState::parse(&row.state).unwrap_or(ScanEventState::Error),
         corners: row
-            .5
+            .corners
             .and_then(|v| serde_json::from_value::<Corners>(v).ok()),
-        code: row.6,
-        code_encoding: row.7.and_then(|s| match s.as_str() {
+        code: row.code,
+        code_encoding: row.code_encoding.as_deref().and_then(|s| match s {
             "utf8" => Some(CodeEncoding::Utf8),
             "hex" => Some(CodeEncoding::Hex),
             "base64" => Some(CodeEncoding::Base64),
             _ => None,
         }),
-        model_version: row.8,
-        settings_version: row.9,
-        recovery_request_id: row.10,
-        duration_ms: row.11,
-        image_path: row.12,
-        error_message: row.13,
-    }
+        code_bytes: row.code_bytes,
+        code_hex: None,
+        code_length: None,
+        model_version: row.model_version,
+        settings_version: row.settings_version,
+        recovery_request_id: row.recovery_request_id,
+        duration_ms: row.duration_ms,
+        image_path: row.image_path,
+        error_message: row.error_message,
+    };
+    event.fill_payload_view();
+    event
 }
 
 impl Repository {
@@ -263,5 +308,19 @@ impl Repository {
         .await
         .map_err(|error| error.to_string())?;
         Ok(rows.into_iter().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::csv_cell;
+
+    #[test]
+    fn csv_guards_formulas_and_keeps_binary_hex() {
+        assert_eq!(csv_cell("=cmd"), "'=cmd");
+        assert_eq!(csv_cell("+1"), "'+1");
+        assert_eq!(csv_cell("00ff1d20"), "00ff1d20");
+        assert_eq!(csv_cell("a,b"), "\"a,b\"");
+        assert_eq!(csv_cell("ok"), "ok");
     }
 }

@@ -33,10 +33,12 @@ struct ProcessingResult {
     state: ScanEventState,
     corners: Option<Corners>,
     code: Option<String>,
+    code_bytes: Option<Vec<u8>>,
     encoding: Option<CodeEncoding>,
     attempts: Vec<AttemptResult>,
     crop: Option<Frame>,
     recovery_request_id: Option<String>,
+    recovery_diagnostics: Option<crate::recovery_client::proto::RecoveryDiagnostics>,
     error: Option<String>,
 }
 
@@ -53,6 +55,7 @@ impl ProcessingResult {
             timings: self.timings.clone(),
             crop: self.aligned.clone(),
             restored: self.fixed.clone(),
+            recovery_diagnostics: self.recovery_diagnostics.clone(),
         }
     }
 
@@ -65,10 +68,12 @@ impl ProcessingResult {
             state,
             corners: None,
             code: None,
+            code_bytes: None,
             encoding: None,
             attempts: Vec::new(),
             crop: None,
             recovery_request_id: None,
+            recovery_diagnostics: None,
             error: None,
         }
     }

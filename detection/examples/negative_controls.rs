@@ -107,7 +107,7 @@ async fn main() -> anyhow::Result<()> {
     for (index, (digest, frame)) in inputs.into_iter().enumerate() {
         let id = uuid::Uuid::new_v4().to_string();
         let before = reader.read_rectified(&frame, &cropper);
-        let fixed = client.fix(&frame, &id, 0).await?;
+        let (fixed, _) = client.fix(&frame, &id, 0).await?;
         let after = reader.read_roi(&cropper.quiet_zone(&fixed));
         let detected = before.text.is_some() || after.text.is_some();
         let incomplete = before.attempts.is_empty() || after.attempts.is_empty();

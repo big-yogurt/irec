@@ -67,12 +67,18 @@ impl super::Repository {
                 serde_json::Value,
                 i32,
                 bool,
+                Option<String>,
+                Option<i32>,
+                Option<f64>,
+                Option<f64>,
             ),
         >(
-            "SELECT id, external_id, kind, display_name, part_type,
-                    calibration, settings_version, active
-             FROM cameras
-             ORDER BY external_id",
+            "SELECT c.id, c.external_id, c.kind, c.display_name, c.part_type,
+                    c.calibration, c.settings_version, c.active,
+                    s.address, s.revision, s.process_fps, s.stream_fps
+             FROM cameras c
+             LEFT JOIN camera_sources s ON s.camera_id = c.id
+             ORDER BY c.external_id",
         )
         .fetch_all(pool)
         .await
@@ -81,15 +87,37 @@ impl super::Repository {
         Ok(rows
             .into_iter()
             .map(
-                |(id, ext, kind, name, part, calib, ver, active)| CameraRecord {
+                |(
                     id,
-                    external_id: ext,
+                    ext,
                     kind,
-                    display_name: name,
-                    part_type: part,
-                    calibration: calib,
-                    settings_version: ver,
+                    name,
+                    part,
+                    calib,
+                    ver,
                     active,
+                    address,
+                    revision,
+                    process_fps,
+                    stream_fps,
+                )| {
+                    let address = address
+                        .as_deref()
+                        .map(|value| crate::config::public_address(&kind, value));
+                    CameraRecord {
+                        id,
+                        external_id: ext,
+                        kind,
+                        display_name: name,
+                        part_type: part,
+                        calibration: calib,
+                        settings_version: ver,
+                        active,
+                        address,
+                        revision,
+                        process_fps,
+                        stream_fps,
+                    }
                 },
             )
             .collect())
@@ -258,12 +286,160 @@ impl super::Repository {
         Ok(id)
     }
 
-    pub async fn source_addresses(&self) -> Result<Vec<(String, String, String)>, sqlx::Error> {
+    pub async fn source_addresses(&self) -> Result<Vec<SourceProfile>, sqlx::Error> {
         query_as(
-            "SELECT c.external_id,c.kind,s.address FROM camera_sources s
-                  JOIN cameras c ON c.id=s.camera_id WHERE c.active",
+            "SELECT c.external_id AS id,c.kind,s.address,s.revision,s.process_fps,s.stream_fps
+             FROM camera_sources s
+             JOIN cameras c ON c.id=s.camera_id WHERE c.active",
         )
         .fetch_all(self.pool_ref().ok_or(sqlx::Error::PoolClosed)?)
         .await
     }
+
+    pub(crate) async fn update_source(
+        &self,
+        external_id: &str,
+        patch: &SourcePatch,
+        prefix: &str,
+    ) -> Result<SourceUpdate, String> {
+        let pool = self
+            .pool_ref()
+            .ok_or_else(|| "база данных недоступна".to_string())?;
+        let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+        let current = sqlx::query_as::<
+            _,
+            (
+                i64,
+                String,
+                String,
+                i32,
+                Option<f64>,
+                Option<f64>,
+                serde_json::Value,
+            ),
+        >(
+            "SELECT c.id, c.kind, s.address, s.revision, s.process_fps, s.stream_fps, c.calibration
+             FROM cameras c
+             JOIN camera_sources s ON s.camera_id = c.id
+             WHERE c.external_id = $1 AND c.active
+             FOR UPDATE OF c, s",
+        )
+        .bind(external_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        let Some((id, kind, address, revision, process_fps, stream_fps, _)) = current else {
+            return Ok(SourceUpdate::Missing);
+        };
+        if revision != patch.expected_revision {
+            return Ok(SourceUpdate::Conflict { revision });
+        }
+        let old_address = address.clone();
+        let Some(plan) = crate::config::plan_source_change(
+            &kind,
+            &address,
+            process_fps,
+            stream_fps,
+            patch.address.as_deref(),
+            patch.process_fps,
+            patch.stream_fps,
+        ) else {
+            return Ok(SourceUpdate::Invalid);
+        };
+        if let Some(name) = patch.display_name.as_deref() {
+            sqlx::query("UPDATE cameras SET display_name=$2 WHERE id=$1")
+                .bind(id)
+                .bind(name)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        if plan.calibration_reset {
+            sqlx::query("UPDATE cameras SET calibration='{}'::jsonb, settings_version=settings_version+1 WHERE id=$1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        let saved = sqlx::query_as::<_, (i32, String, Option<f64>, Option<f64>)>(
+            "UPDATE camera_sources
+             SET address=$2, process_fps=$3, stream_fps=$4, revision=revision+1
+             WHERE camera_id=$1 AND revision=$5
+             RETURNING revision, address, process_fps, stream_fps",
+        )
+        .bind(id)
+        .bind(&plan.address)
+        .bind(plan.process_fps)
+        .bind(plan.stream_fps)
+        .bind(revision)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        let Some((revision, address, process_fps, stream_fps)) = saved else {
+            return Ok(SourceUpdate::Conflict { revision });
+        };
+        sqlx::query(
+            "INSERT INTO settings_audit (object, object_id, key_prefix, old_value, new_value)
+             VALUES ('camera', $1, $2, $3, $4)",
+        )
+        .bind(id)
+        .bind(prefix)
+        .bind(serde_json::json!({"address": crate::config::public_address(&kind, &old_address)}))
+        .bind(serde_json::json!({
+            "address": crate::config::public_address(&kind, &address),
+            "revision": revision,
+            "process_fps": process_fps,
+            "stream_fps": stream_fps,
+            "calibration_reset": plan.calibration_reset,
+        }))
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        tx.commit().await.map_err(|e| e.to_string())?;
+        Ok(SourceUpdate::Saved {
+            id,
+            revision,
+            address: crate::config::public_address(&kind, &address),
+            process_fps,
+            stream_fps,
+            calibration_reset: plan.calibration_reset,
+            kind,
+        })
+    }
+}
+
+/// Строка активного источника для горячего перезапуска чтения.
+#[derive(Debug, sqlx::FromRow)]
+pub struct SourceProfile {
+    pub id: String,
+    pub kind: String,
+    pub address: String,
+    pub revision: i32,
+    pub process_fps: Option<f64>,
+    pub stream_fps: Option<f64>,
+}
+
+pub(crate) struct SourcePatch {
+    pub expected_revision: i32,
+    pub address: Option<String>,
+    pub process_fps: Option<f64>,
+    pub stream_fps: Option<f64>,
+    pub display_name: Option<String>,
+}
+
+pub(crate) enum SourceUpdate {
+    Saved {
+        id: i64,
+        revision: i32,
+        address: String,
+        process_fps: Option<f64>,
+        stream_fps: Option<f64>,
+        calibration_reset: bool,
+        kind: String,
+    },
+    Missing,
+    Conflict {
+        revision: i32,
+    },
+    Invalid,
 }

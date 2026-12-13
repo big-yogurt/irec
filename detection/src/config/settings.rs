@@ -242,7 +242,9 @@ mod camera;
 mod processing;
 mod runtime;
 
-pub use camera::{CameraConfig, GigeConfig, RtspConfig, UsbConfig};
+pub use camera::{
+    CameraConfig, GigeConfig, RtspConfig, SourcePlan, UsbConfig, plan_source_change, public_address,
+};
 pub use processing::{DetectConfig, NormConfig, RecognitionConfig, RectificationConfig};
 pub use runtime::{
     MonitoringConfig, PipelineConfig, RecoveryIdentity, RecoveryTls, RestoreConfig, WebSocketConfig,
