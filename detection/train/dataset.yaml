@@ -1,0 +1,8 @@
+# Set path to the absolute dataset directory before training.
+path: /data/dm-dataset
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: data_matrix
+kpt_shape: [4, 3]
