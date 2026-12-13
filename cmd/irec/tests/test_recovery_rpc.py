@@ -15,7 +15,7 @@ class ControlledPipeline:
         self.waiting = asyncio.Event()
         self.cancelled = asyncio.Event()
 
-    async def process(self, image, mime):
+    async def process(self, image, mime, diagnostics=False):
         self.calls.append((image, mime))
         if image == b"wait":
             self.waiting.set()
@@ -27,7 +27,7 @@ class ControlledPipeline:
             validate(image, mime, {"max_request_bytes": 1000, "max_image_pixels": 100})
         if image == b"fail":
             raise InferenceError("private runtime detail")
-        return b"processed", mime
+        return b"processed", mime, None
 
 
 class RecoveryRpcTest(unittest.IsolatedAsyncioTestCase):

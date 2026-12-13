@@ -44,6 +44,7 @@ impl Irec for RecoveryFixture {
             image: png(2, 2),
             mime_type: "image/png".into(),
             request_id: request.request_id.clone(),
+            diagnostics: None,
         };
         match request.request_id.as_str() {
             "foreign" => response.request_id = "another-request".into(),
@@ -143,10 +144,11 @@ async fn rejects_incomplete_and_incompatible_replies() {
 async fn sends_deadline_and_preserves_frame_identity() {
     let (client, _, server) = serve().await;
     let input = frame();
-    let restored = client
+    let (restored, diagnostics) = client
         .fix(&input, "deadline-metadata", EVENT)
         .await
         .unwrap();
+    assert!(diagnostics.is_none());
     assert_eq!(restored.camera_id, input.camera_id);
     assert_eq!(restored.captured_at, input.captured_at);
     assert_eq!((restored.width, restored.height), (2, 2));
@@ -161,7 +163,7 @@ async fn reads_the_control_symbol_after_recovery() {
     let input = frame();
     assert!(reader.read_roi(&input).text.is_none());
 
-    let restored = client.fix(&input, "readable", EVENT).await.unwrap();
+    let (restored, _) = client.fix(&input, "readable", EVENT).await.unwrap();
     let framed = Cropper::new().quiet_zone(&restored);
     assert_eq!(reader.read_roi(&framed).text.as_deref(), Some(CONTROL_CODE));
     server.abort();

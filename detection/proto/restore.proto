@@ -8,12 +8,30 @@ message RecoveryRequest {
     string request_id = 3;
     int64 event_id = 4;
     uint64 timeout_ms = 5;
+    bool diagnostics = 6;
 }
 
 message RecoveryResponse {
     bytes image = 1;
     string mime_type = 2;
     string request_id = 3;
+    RecoveryDiagnostics diagnostics = 6;
+}
+
+message RecoveryDiagnostics {
+    bytes input_png = 1;
+    bytes preprocess_png = 2;
+    bytes mask_png = 3;
+    bytes estimated_grid_png = 4;
+    bytes output_png = 5;
+    uint32 input_width = 6;
+    uint32 input_height = 7;
+    uint32 output_width = 8;
+    uint32 output_height = 9;
+    uint64 preprocess_ms = 10;
+    uint64 inference_ms = 11;
+    uint64 grid_ms = 12;
+    string grid_note = 13;
 }
 
 service Irec {

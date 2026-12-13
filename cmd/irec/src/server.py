@@ -131,13 +131,15 @@ class IrecServicer(irec_pb2_grpc.IrecServicer):
 
         call = Call(request_id, request.event_id)
         token = current_call.set(call)
-        image = mime = None
+        image = mime = trace = None
         status = grpc.StatusCode.OK
         detail = ""
         try:
             timeout = request.timeout_ms / 1000 if request.timeout_ms else None
             async with asyncio.timeout(timeout):
-                image, mime = await self._pipeline.process(request.image, request.mime_type)
+                image, mime, trace = await self._pipeline.process(
+                    request.image, request.mime_type, diagnostics=request.diagnostics
+                )
         except TimeoutError:
             status, detail = grpc.StatusCode.DEADLINE_EXCEEDED, "Recovery deadline exceeded"
         except CorruptImage as exc:
@@ -165,4 +167,7 @@ class IrecServicer(irec_pb2_grpc.IrecServicer):
                     call.id, request_id, request.event_id, status.name, failed_stage)
         if status != grpc.StatusCode.OK:
             return await context.abort(status, detail)
-        return irec_pb2.RecoveryResponse(image=image, mime_type=mime, request_id=request_id)
+        diagnostics = irec_pb2.RecoveryDiagnostics(**trace) if request.diagnostics and trace else None
+        return irec_pb2.RecoveryResponse(
+            image=image, mime_type=mime, request_id=request_id, diagnostics=diagnostics
+        )

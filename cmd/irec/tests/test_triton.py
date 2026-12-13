@@ -61,7 +61,7 @@ class ProtocolTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(InferenceError):
                 await pipeline.process(data, "image/png")
         model.payload = Model.payload
-        result, mime = await pipeline.process(data, "image/png")
+        result, mime, _ = await pipeline.process(data, "image/png")
         self.assertEqual(mime, "image/png")
         self.assertTrue(np.all(cv2.imdecode(np.frombuffer(result, np.uint8), 0) == 255))
         self.assertEqual(model.request.model_version, "17")
