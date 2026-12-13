@@ -27,6 +27,8 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const
 
     const StatsRow &row = m_rows[index.row()];
 
+    if (role == Qt::UserRole + 1) return row.state;
+    if (role == Qt::UserRole + 2) return row.fraction;
     if (role == Qt::DisplayRole)
     {
         switch (index.column())
@@ -52,7 +54,7 @@ QVariant StatsModel::headerData(int section, Qt::Orientation orientation, int ro
     case 0: return "Камера";
     case 1: return "Состояние";
     case 2: return "Количество";
-    case 3: return "Доля";
+    case 3: return "Доля событий камеры";
     case 4: return "Тип детали";
     }
     return {};

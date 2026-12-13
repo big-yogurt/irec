@@ -1,3 +1,5 @@
+#include <QPainter>
+#include <QGridLayout>
 #include "AdminPanel.hpp"
 #include "ApiClient.hpp"
 
@@ -21,12 +23,16 @@
 AdminPanel::AdminPanel(ApiClient *client, QWidget *parent)
     : QWidget(parent), m_client(client)
 {
-    setLayout(new QVBoxLayout);
+    auto *grid = new QGridLayout(this);
+    grid->setContentsMargins(22,8,22,18);
+    grid->setHorizontalSpacing(16);
+    grid->setColumnStretch(0,1);
+    grid->setColumnStretch(1,1);
     setupCameras();
     setupKeys();
     setupModels();
     setupBackups();
-    static_cast<QVBoxLayout *>(layout())->addStretch();
+    grid->setRowStretch(2,1);
 }
 
 void AdminPanel::setupCameras()
@@ -37,53 +43,14 @@ void AdminPanel::setupCameras()
     auto *showFrame = new QPushButton("Открыть контрольный кадр");
     auto *disable = new QPushButton("Деактивировать камеру");
     auto *add = new QPushButton("Добавить источник");
+    add->setObjectName("primary");
+    disable->setObjectName("danger");
     form->addRow(add);
-    connect(add, &QPushButton::clicked, this, [this]
-    {
-        QDialog dialog(this);
-        dialog.setWindowTitle("Подключить камеру");
-        auto *fields = new QFormLayout(&dialog);
-        auto *id = new QLineEdit;
-        auto *name = new QLineEdit;
-        auto *part = new QLineEdit;
-        auto *kind = new QComboBox;
-        kind->addItems({"rtsp", "gige"});
-        auto *address = new QLineEdit;
-        address->setMinimumWidth(310);
-        address->setPlaceholderText("rtsp://camera.local:554/live");
-        connect(kind, &QComboBox::currentTextChanged, &dialog, [address](const QString &type)
-        {
-            address->clear();
-            address->setPlaceholderText(type == "rtsp" ? "rtsp://camera.local:554/live" : "192.168.1.20");
-        });
-        fields->addRow("Идентификатор", id);
-        fields->addRow("Название", name);
-        fields->addRow("Тип детали", part);
-        fields->addRow("Протокол", kind);
-        fields->addRow("Адрес", address);
-        fields->addRow(new QLabel("Для RTSP с паролем используйте локальный файл настроек.\nПосле подключения подтвердите калибровку."));
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        fields->addRow(buttons);
-        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]
-        {
-            if (id->text().trimmed().isEmpty() || address->text().trimmed().isEmpty())
-            {
-                QMessageBox::warning(&dialog, "Камера", "Заполните идентификатор и адрес.");
-                return;
-            }
-            dialog.accept();
-        });
-        if (dialog.exec() != QDialog::Accepted) return;
-        const auto key = id->text().trimmed();
-        const auto label = name->text().trimmed();
-        m_client->createCamera(key, kind->currentText(), label.isEmpty() ? key : label,
-                               part->text().trimmed(), address->text().trimmed());
-    });
+    connect(add, &QPushButton::clicked, this, &AdminPanel::addSource);
     form->addRow("Камера", m_cameras);
     form->addRow(showFrame);
     form->addRow(disable);
-    layout()->addWidget(group);
+    static_cast<QGridLayout *>(layout())->addWidget(group,0,0,Qt::AlignTop);
 
     connect(m_client, &ApiClient::camerasFetched, this, [this](const QJsonArray &cameras)
     {
@@ -115,24 +82,44 @@ void AdminPanel::setupCameras()
         if (!image.loadFromData(bytes)) return;
         QDialog dialog(this);
         dialog.setWindowTitle("Контрольный кадр");
-        auto *form = new QFormLayout(&dialog);
+        auto *row = new QHBoxLayout(&dialog);
         auto *preview = new QLabel;
-        preview->setPixmap(image.scaled(640, 480, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        form->addRow(preview);
+        const auto thumbnail = image.scaled(580,420,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+        row->addWidget(preview);
+        auto *form = new QFormLayout;
+        row->addLayout(form);
+        form->addRow(new QLabel("Зона контроля  ·  " + QString::number(image.width()) +
+                                " × " + QString::number(image.height()) + " пикс."));
         auto *x = new QSpinBox;
         auto *y = new QSpinBox;
         auto *width = new QSpinBox;
         auto *height = new QSpinBox;
-        x->setRange(0, image.width() - 1);
-        y->setRange(0, image.height() - 1);
-        width->setRange(1, image.width());
-        height->setRange(1, image.height());
+        x->setRange(0,image.width()-1);
+        y->setRange(0,image.height()-1);
+        width->setRange(1,image.width());
+        height->setRange(1,image.height());
         width->setValue(image.width());
         height->setValue(image.height());
-        form->addRow("Левый край, пикс.", x);
-        form->addRow("Верхний край, пикс.", y);
-        form->addRow("Ширина, пикс.", width);
-        form->addRow("Высота, пикс.", height);
+        form->addRow("Левый край",x);
+        form->addRow("Верхний край",y);
+        form->addRow("Ширина",width);
+        form->addRow("Высота",height);
+        const auto outline = [=] {
+            width->setMaximum(image.width()-x->value());
+            height->setMaximum(image.height()-y->value());
+            QPixmap marked = thumbnail;
+            QPainter painter(&marked);
+            painter.scale(double(marked.width())/image.width(),double(marked.height())/image.height());
+            QPen pen(QColor("#00ffc9"),3);
+            pen.setCosmetic(true);
+            painter.setPen(pen);
+            painter.drawRect(QRectF(x->value(),y->value(),width->value(),height->value()));
+            painter.end();
+            preview->setPixmap(marked);
+        };
+        for (auto *field : {x,y,width,height})
+            connect(field,&QSpinBox::valueChanged,&dialog,outline);
+        outline();
         auto *exposure = new QCheckBox("Экспозиция проверена");
         auto *position = new QCheckBox("Камера установлена правильно");
         form->addRow(exposure);
@@ -143,8 +130,8 @@ void AdminPanel::setupCameras()
         auto permit = [=] {
             buttons->button(QDialogButtonBox::Ok)->setEnabled(exposure->isChecked() && position->isChecked());
         };
-        connect(exposure, &QCheckBox::checkStateChanged, &dialog, permit);
-        connect(position, &QCheckBox::checkStateChanged, &dialog, permit);
+        connect(exposure, &QCheckBox::toggled, &dialog, permit);
+        connect(position, &QCheckBox::toggled, &dialog, permit);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() == QDialog::Accepted)
@@ -161,13 +148,17 @@ void AdminPanel::setupKeys()
     auto *issue = new QPushButton("Выпустить ключ");
     auto *renew = new QPushButton("Продлить выбранный ключ");
     auto *revoke = new QPushButton("Отозвать выбранный ключ");
+    issue->setObjectName("primary");
+    revoke->setObjectName("danger");
+    keys->setPlaceholderText("Выберите действующий ключ");
     form->addRow(keys);
     for (auto *button : {refresh, issue, renew, revoke}) form->addRow(button);
-    layout()->addWidget(group);
+    static_cast<QGridLayout *>(layout())->addWidget(group,0,1,Qt::AlignTop);
 
     connect(refresh, &QPushButton::clicked, m_client, &ApiClient::fetchKeys);
     connect(m_client, &ApiClient::keysFetched, this, [keys](const QJsonArray &entries)
     {
+        const auto selected = keys->currentData();
         keys->clear();
         for (const auto &entry : entries)
         {
@@ -175,6 +166,9 @@ void AdminPanel::setupKeys()
             if (!key["revoked"].toBool())
                 keys->addItem(key["prefix"].toString() + "  " + key["owner_label"].toString(), key["id"].toInteger());
         }
+        const int index = keys->findData(selected);
+        if (index >= 0 || keys->count()==1)
+            keys->setCurrentIndex(qMax(0,index));
     });
     connect(issue, &QPushButton::clicked, this, [this]
     {
@@ -228,27 +222,53 @@ void AdminPanel::setupModels()
     auto *checksum = new QLineEdit;
     auto *input = new QLineEdit;
     auto *output = new QLineEdit;
+    auto *versions = new QComboBox;
+    versions->setPlaceholderText("Выберите зарегистрированную версию");
     auto *modelId = new QLineEdit;
+    onnx->setPlaceholderText("best.onnx");
+    input->setPlaceholderText("Пример  1x3x160x160");
+    output->setPlaceholderText("Пример  1x525x18");
     auto *frame = new QLineEdit;
+    frame->setPlaceholderText("control.png");
     auto *registerModel = new QPushButton("Зарегистрировать");
     auto *publish = new QPushButton("Проверить и опубликовать");
     form->addRow("ONNX-файл на сервере", onnx);
     form->addRow("SHA-256", checksum);
     form->addRow("Форма входа", input);
     form->addRow("Форма выхода", output);
+    publish->setObjectName("primary");
     form->addRow(registerModel);
+    form->addRow("Версии на сервере",versions);
     form->addRow("ID версии", modelId);
-    form->addRow("Контрольное изображение на сервере", frame);
+    connect(m_client,&ApiClient::modelsFetched,this,[versions,modelId](const QJsonArray &rows) {
+        versions->clear();
+        for (const auto &row : rows)
+        {
+            const auto o = row.toObject();
+            const auto label = QString("№ %1   ·   %2   ·   %3").arg(o["version"].toInt())
+                .arg(o["file_path"].toString(),o["published_at"].isDouble() ? "Опубликована" : "Зарегистрирована");
+            versions->addItem(label,QString::number(o["id"].toInteger()));
+        }
+        versions->setCurrentIndex(versions->findData(modelId->text()));
+    });
+    connect(versions,&QComboBox::activated,this,[versions,modelId](int) {
+        modelId->setText(versions->currentData().toString());
+    });
+    connect(modelId,&QLineEdit::textEdited,this,[versions](const QString &text) {
+        versions->setCurrentIndex(versions->findData(text));
+    });
+    form->addRow("Контрольный кадр", frame);
     form->addRow(publish);
-    layout()->addWidget(group);
+    static_cast<QGridLayout *>(layout())->addWidget(group,1,0,Qt::AlignTop);
     connect(registerModel, &QPushButton::clicked, this, [=, this]
     {
         m_client->registerModel(checksum->text().trimmed(), onnx->text().trimmed(),
                                 input->text().trimmed(), output->text().trimmed());
     });
-    connect(m_client, &ApiClient::modelRegistered, this, [modelId](qint64 id)
+    connect(m_client, &ApiClient::modelRegistered, this, [this,modelId](qint64 id)
     {
         modelId->setText(QString::number(id));
+        m_client->fetchModels();
     });
     connect(publish, &QPushButton::clicked, this, [=, this]
     {
@@ -264,9 +284,12 @@ void AdminPanel::setupBackups()
     auto *form = new QFormLayout(group);
     auto *start = new QPushButton("Запустить копирование");
     auto *status = new QLabel("Задание ещё не запускалось");
+    auto *hint = new QLabel("Создаёт архив на сервере. Состояние задания обновляется автоматически.");
+    hint->setWordWrap(true);
+    form->addRow(hint);
     form->addRow(start);
     form->addRow(status);
-    layout()->addWidget(group);
+    static_cast<QGridLayout *>(layout())->addWidget(group,1,1,Qt::AlignTop);
     connect(start, &QPushButton::clicked, m_client, &ApiClient::startBackup);
     connect(m_client, &ApiClient::backupChanged, this, [this, status](const QJsonObject &job)
     {

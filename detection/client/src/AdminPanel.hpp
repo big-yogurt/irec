@@ -13,6 +13,7 @@ public:
     explicit AdminPanel(ApiClient *client, QWidget *parent = nullptr);
 
 private:
+    void addSource();
     void setupCameras();
     void setupKeys();
     void setupModels();

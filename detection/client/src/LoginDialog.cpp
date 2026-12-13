@@ -18,22 +18,22 @@ LoginDialog::LoginDialog(QWidget *parent)
 
     auto *mainLayout = new QVBoxLayout(this);
 
-    auto *titleLabel = new QLabel(
-        "Система технического зрения STZ-DM\n"
-        "Введите API-ключ для доступа",
-        this);
-    titleLabel->setAlignment(Qt::AlignCenter);
-    titleLabel->setStyleSheet("font-size: 14px; font-weight: bold;");
+    mainLayout->setContentsMargins(30,26,30,26);
+    mainLayout->setSpacing(18);
+    auto *titleLabel = new QLabel("iREC    /    Контроль маркировки");
+    titleLabel->setObjectName("lead");
     mainLayout->addWidget(titleLabel);
-
+    mainLayout->addWidget(new QLabel("Введите ключ рабочего места для подключения к серверу."));
+    m_loginButton->setObjectName("primary");
+    m_loginButton->setDefault(true);
     auto *formLayout = new QFormLayout();
 
     m_keyInput->setPlaceholderText("API-ключ (64 символа)");
     m_keyInput->setEchoMode(QLineEdit::Password);
-    formLayout->addRow("Ключ:", m_keyInput);
+    formLayout->addRow("Ключ доступа", m_keyInput);
 
     m_urlInput->setText("https://localhost:8443");
-    formLayout->addRow("Адрес сервера:", m_urlInput);
+    formLayout->addRow("Адрес сервера", m_urlInput);
 
     mainLayout->addLayout(formLayout);
 
@@ -51,7 +51,7 @@ LoginDialog::LoginDialog(QWidget *parent)
 
 void LoginDialog::onLoginClicked()
 {
-    if (m_keyInput->text().isEmpty())
+    if (m_keyInput->text().trimmed().isEmpty())
     {
         m_keyInput->setStyleSheet("border: 2px solid red;");
         return;

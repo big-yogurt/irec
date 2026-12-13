@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QComboBox>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QImage>
@@ -55,8 +56,8 @@ private slots:
                 QByteArray reply;
                 QByteArray status = "200 OK";
                 QByteArray type = "application/json";
-                if (operation == "GET /api/cameras")
-                    reply = R"({"cameras":[{"display_name":"Fixture","external_id":"cam-1"}]})";
+                if (operation == "GET /api/cameras" || operation == "GET /api/cameras?usb_modes=true")
+                    reply = R"({"usb_modes":{"/dev/video2":{"640x480":[30]}},"usb_devices":["/dev/video2"],"cameras":[{"display_name":"Fixture","external_id":"cam-1"}]})";
                 else if (operation == "GET /api/cameras/cam-1/calibration/frame")
                 {
                     type = "image/png";
@@ -117,6 +118,20 @@ private slots:
                     ++issuePrompts;
                 input->accept();
             }
+            else if (auto *source = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                     source && source->windowTitle() == "Подключить камеру")
+            {
+                source->findChild<QLineEdit *>()->setText("usb-test");
+                bool ready = false;
+                for (auto *combo : source->findChildren<QComboBox *>())
+                {
+                    if (combo->findText("usb") >= 0) combo->setCurrentText("usb");
+                    if (combo->findText("640x480") >= 0) combo->setCurrentText("640x480");
+                    if (combo->findText("30") >= 0) combo->setCurrentText("30");
+                    if (combo->currentText() == "/dev/video2") ready = true;
+                }
+                if (ready) source->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+            }
             else if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
                      dialog && dialog->windowTitle() == "Контрольный кадр")
             {
@@ -143,6 +158,14 @@ private slots:
         QSignalSpy cameras(&client, &ApiClient::camerasFetched);
         client.fetchCameras();
         QTRY_COMPARE(cameras.count(), 1);
+        QTimer::singleShot(5000, &panel, [] {
+            if (auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                d && d->windowTitle() == "Подключить камеру") d->reject();
+        });
+        QVERIFY(click("Добавить источник"));
+        QTRY_VERIFY(writes.contains("POST /api/cameras"));
+        QCOMPARE(writes["POST /api/cameras"]["kind"].toString(), "usb");
+        QCOMPARE(writes["POST /api/cameras"]["address"].toString(), "/dev/video2?size=640x480&fps=30");
         QVERIFY(click("Открыть контрольный кадр"));
         QTRY_VERIFY(writes.contains("POST /api/cameras/cam-1/calibration"));
         QCOMPARE(writes["POST /api/cameras/cam-1/calibration"]["zone"].toArray(), (QJsonArray{0, 0, 8, 8}));

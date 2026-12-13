@@ -1,0 +1,35 @@
+QWidget { font-size: 13px; color: #233750; selection-background-color: #146b85; selection-color:white; }
+QMainWindow, QDialog, QTabWidget::pane, QScrollArea, AdminPanel { background:#f0f4f8; border:0; }
+QWidget#mast {background:#10263d;}
+#mast QLabel {color:#cedce8;font-size:13px;}
+#mast QLabel#brand {color:white;font-size:24px;font-weight:800;}
+#mast QLabel#role {color:white;background:#243f59;border-radius:5px;padding:7px 12px;}
+QTabWidget::tab-bar {left:16px;}
+QTabBar::tab {background:#f0f4f8;padding:15px 18px 12px;color:#51667c;font-weight:600;border-bottom:3px solid transparent;}
+QTabBar::tab:selected {color:#006e68;border-color:#008779;}
+QTabBar::tab:hover {background:#e2ebf1;}
+QFrame#metric, QGroupBox {background:white;border:1px solid #d6e0e9;border-radius:8px;}
+#metric QLabel {color:#51667c;font-weight:500;}
+QGroupBox {margin-top:9px;padding:36px 16px 14px;}
+QGroupBox::title {subcontrol-origin:margin;left:17px;top:21px;font-weight:700;font-size:15px;color:#183852;}
+QPushButton, QLineEdit, QComboBox, QAbstractSpinBox {background:white;border:1px solid #c5d2df;border-radius:5px;min-height:22px;padding:5px 10px;}
+QLineEdit, QComboBox, QAbstractSpinBox {padding:5px 8px;}
+QComboBox QLineEdit, QAbstractSpinBox QLineEdit {border:0;padding:0;}
+QComboBox QAbstractItemView, QMenu {background:white;}
+QPushButton {font-weight:600;}
+QPushButton:hover {background:#e3f2f1;border-color:#55a99c;}
+QPushButton:pressed {background:#c9e6e2;}
+QPushButton#primary {background:#00776d;border-color:#00776d;color:white;}
+QPushButton#primary:hover {background:#005e58;}
+QPushButton#danger {color:#a73531;}
+QPushButton:disabled,QPushButton#primary:disabled {background:#e9eef4;color:#76879a;border-color:#dbe3eb;}
+QLineEdit:focus,QComboBox:focus,QAbstractSpinBox:focus,QPushButton:focus {border-color:#008779;}
+QTableView {background:white;alternate-background-color:#f8fafc;border:1px solid #d6e0e9;border-radius:7px;selection-background-color:#d7eeec;selection-color:#102c40;}
+QTableView::item {border-bottom:1px solid #e8eef3;padding:0 10px;}
+QHeaderView::section {background:#e5edf4;color:#445b71;border:0;padding:10px;font-weight:600;}
+QStatusBar {background:#e5edf4;color:#36526c;padding:3px;}
+QStatusBar::item {border:0;}
+QLabel#empty {color:#526a80;font-size:14px;}
+QLabel#lead {font-weight:700;font-size:18px;}
+QLabel#warning {background:#fff1d9;color:#824406;padding:10px;font-weight:600;}
+QToolTip {color:white;background:#16314a;border:0;padding:7px;}

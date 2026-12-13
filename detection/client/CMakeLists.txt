@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 # Qt6: виджеты, сети, HTTP-клиент.
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network WebSockets)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Widgets Network WebSockets)
 
 # Share the actual client implementation between the app and transport tests.
 add_library(detection_http STATIC
@@ -19,6 +19,7 @@ add_library(detection_http STATIC
     src/api/cameras/deactivateCamera.cpp
     src/api/cameras/fetchCalibrationFrame.cpp
     src/api/cameras/fetchCameras.cpp
+    src/api/cameras/discoverUsb.cpp
     src/api/events/connectLive.cpp
     src/api/events/fetchEvents.cpp
     src/api/events/fetchRecent.cpp
@@ -41,10 +42,10 @@ target_include_directories(detection_http PUBLIC src)
 target_link_libraries(detection_http PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets)
 
 set(SOURCES
-    src/main.cpp
+    src/ConfigurationPages.cpp src/Workspace.cpp src/WorkspaceTable.cpp src/Journal.cpp
     src/MainWindow.cpp
     src/MainWindowLayout.cpp
-    src/AdminPanel.cpp
+    src/AdminPanel.cpp src/AddSource.cpp
     src/EventLogModel.cpp
     src/CameraStatusModel.cpp
     src/LoginDialog.cpp
@@ -60,7 +61,11 @@ set(HEADERS
     src/StatsModel.hpp
 )
 
-qt_add_executable(detection-client ${SOURCES} ${HEADERS})
+add_library(workstation STATIC ${SOURCES} ${HEADERS})
+target_link_libraries(workstation PUBLIC detection_http Qt6::Widgets)
+qt_add_executable(detection-client src/main.cpp)
+qt_add_resources(detection-client "theme" PREFIX "/" BASE src FILES src/workstation.qss)
+target_link_libraries(detection-client PRIVATE workstation)
 
 target_link_libraries(detection-client PRIVATE
     Qt6::Core
@@ -77,10 +82,15 @@ set_target_properties(detection-client PROPERTIES
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(workspace_test tests/WorkspaceTest.cpp)
+    target_link_libraries(workspace_test PRIVATE workstation Qt6::Test)
+    qt_add_resources(workspace_test "theme" PREFIX "/" BASE src FILES src/workstation.qss)
+    add_test(NAME workspace COMMAND workspace_test)
+    set_tests_properties(workspace PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     qt_add_executable(journal_requests_test tests/JournalRequests.cpp)
     target_include_directories(journal_requests_test PRIVATE src)
     target_link_libraries(journal_requests_test PRIVATE detection_http Qt6::Test)
-    qt_add_executable(admin_actions_test tests/AdminActions.cpp src/AdminPanel.cpp src/AdminPanel.hpp)
+    qt_add_executable(admin_actions_test tests/AdminActions.cpp src/AdminPanel.cpp src/AddSource.cpp src/AdminPanel.hpp)
     target_link_libraries(admin_actions_test PRIVATE detection_http Qt6::Widgets Qt6::Test)
     add_test(NAME admin_actions COMMAND admin_actions_test)
     set_tests_properties(admin_actions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)

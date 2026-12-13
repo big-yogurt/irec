@@ -6,13 +6,15 @@
 
 #include "ApiClient.hpp"
 #include "LoginDialog.hpp"
+#include "Workspace.hpp"
 #include "MainWindow.hpp"
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    app.setApplicationName("STZ-DM Client");
-    app.setOrganizationName("STZ-DM");
+    Workspace::applyTheme(app);
+    app.setApplicationName("iREC");
+    app.setOrganizationName("iREC");
 
     // Диалог входа: ключ API вместо логина/пароля.
     LoginDialog login;

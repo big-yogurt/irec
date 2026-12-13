@@ -42,6 +42,7 @@ QVariant EventLogModel::data(const QModelIndex &index, int role) const
         if (row.state == "error" || row.state == "recovery_timeout") return QBrush(QColor("#ac2925"));
     }
 
+    if (role == Qt::UserRole + 1) return row.state;
     if (role == Qt::DisplayRole)
     {
         switch (index.column())

@@ -53,6 +53,7 @@ public:
 
     // Камеры.
     void fetchCameras();
+    void discoverUsb();
     void createCamera(const QString &externalId, const QString &kind,
                       const QString &displayName, const QString &partType, const QString &address = {});
     void deactivateCamera(const QString &externalId);
@@ -62,8 +63,8 @@ public:
     void fetchBackup(const QString &id);
 
     // Пороги.
-    void fetchThresholds();
-    void setThresholds(float confidence, float sharpness, int version);
+    void fetchThresholds(const QString &camera = {});
+    void setThresholds(float confidence, float sharpness, int version, const QString &camera = {});
 
     // Ключи.
     void fetchKeys();
@@ -85,15 +86,16 @@ public:
 signals:
     void sessionFetched(const QString &role, bool allCameras);
     void connectionChanged(bool online);
-    void thresholdsUpdated(int version);
+    void thresholdsUpdated(int version, const QString &camera = {});
     void liveEvent(const QJsonObject &event);
     void localizationAlert(const QString &camera);
     void liveConnected(bool connected);
     void eventsFetched(const QJsonArray &events);
     void reportFetched(const QByteArray &csv);
     void statsFetched(const QJsonArray &rows, double recoveredFraction);
+    void usbDevicesFetched(const QJsonArray &devices, const QJsonObject &modes);
     void camerasFetched(const QJsonArray &cameras);
-    void thresholdsFetched(float confidence, float sharpness, int version);
+    void thresholdsFetched(float confidence, float sharpness, int version, const QString &camera = {});
     void keysFetched(const QJsonArray &keys);
     void modelsFetched(const QJsonArray &models);
     void retrainFetched(const QJsonArray &requests);

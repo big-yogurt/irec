@@ -150,15 +150,23 @@ void ApiClient::sendRequest(const QString &method, const QString &path,
         else if (path == "/api/cameras" && method == "POST")
             emit operationCompleted();
         else if (path == "/api/cameras" && method == "GET")
-            emit camerasFetched(result.json["cameras"].toArray());
-        else if (path == "/api/thresholds" && method == "PUT")
-            emit thresholdsUpdated(result.json["version"].toInt());
-        else if (path == "/api/thresholds")
         {
-            QJsonObject t = result.json["thresholds"].toObject();
-            emit thresholdsFetched(t["confidence"].toDouble(),
-                                   t["sharpness"].toDouble(),
-                                   t["version"].toInt());
+            if (QUrlQuery(url).hasQueryItem("usb_modes"))
+                emit usbDevicesFetched(result.json["usb_devices"].toArray(),result.json["usb_modes"].toObject());
+            emit camerasFetched(result.json["cameras"].toArray());
+        }
+        else if (path == "/api/thresholds" || (path.startsWith("/api/cameras/") && path.endsWith("/thresholds")))
+        {
+            const QString camera = path == "/api/thresholds" ? QString()
+                : url.path(QUrl::FullyDecoded).section('/',3,3);
+            if (method == "PUT")
+                emit thresholdsUpdated(result.json["version"].toInt(),camera);
+            else
+            {
+                const auto t = result.json["thresholds"].toObject();
+                emit thresholdsFetched(t["confidence"].toDouble(), t["sharpness"].toDouble(),
+                                       t["version"].toInt(),camera);
+            }
         }
         else if (path.contains("/api/keys") && method == "GET")
             emit keysFetched(result.json["keys"].toArray());

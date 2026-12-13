@@ -12,7 +12,7 @@ class CameraStatusModel;
 class StatsModel;
 class QTabWidget;
 class QTableView;
-class QLineEdit;
+class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QTimer;
@@ -34,11 +34,17 @@ private slots:
     void onRefreshStats();
     void onRefreshThresholds();
     void onApplyThresholds();
-    void onRefreshKeys();
-    void onRefreshModels();
 
 private:
     void buildUi();
+    void updateJournal(const QJsonArray &events);
+    void buildJournal();
+    void buildThresholds();
+    void buildRequests();
+    QComboBox *m_scope = nullptr;
+    bool m_allCameras = false;
+    QLabel *m_role = nullptr;
+    QLabel *m_warning = nullptr;
     void loadHistory(int page);
 
     ApiClient *m_client = nullptr;
@@ -53,7 +59,7 @@ private:
     QPushButton *m_next = nullptr;
     QLabel *m_pageLabel = nullptr;
     int m_page = -1;
-    QLineEdit *m_cameraFilter = nullptr;
+    QComboBox *m_cameraFilter = nullptr;
     QTimer *m_autoRefreshTimer = nullptr;
 
     // Камеры.
@@ -79,8 +85,4 @@ private:
     int m_settingsVersion = 0;
     AdminPanel *m_admin = nullptr;
     QPushButton *m_retrain = nullptr;
-
-    // Ключи и модели.
-    QTableView *m_keyView = nullptr;
-    QTableView *m_modelView = nullptr;
 };
