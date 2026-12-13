@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-vision}
+    networks: [database]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  detection-service:
+    build: .
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the Compose postgres service}
+      DATA_DIR: /data
+      API_BIND: 0.0.0.0:8080
+    networks: [application, database]
+    volumes:
+      - service-data:/data
+      - ${DETECTION_CONFIG:?Set DETECTION_CONFIG}:/app/config.json:ro
+      - ${DETECTION_MODELS:?Set DETECTION_MODELS}:/app/models:ro
+    command: ["/app/config.json"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway:
+    image: caddy:2-alpine
+    environment:
+      DETECTION_HOST: ${DETECTION_HOST:-localhost}
+    networks: [application]
+    ports:
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - gateway-data:/data
+    depends_on: [detection-service]
+
+  client-package:
+    profiles: [package]
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    volumes:
+      - ${CLIENT_OUTPUT_DIR:-./dist}:/output
+
+networks:
+  database:
+    internal: true
+  application:
+
+volumes:
+  pgdata:
+  service-data:
+  gateway-data:

@@ -2,7 +2,7 @@ services:
   irec:
     build: .
     ports:
-      - "50051:50051"
+      - "127.0.0.1:50051:50051"
     volumes:
       - ./certs:/irec/certs:ro
     restart: unless-stopped

@@ -1,0 +1,18 @@
+# Use with the recovery and restoration layers, with a matching IREC_SETTINGS file.
+services:
+  recovery:
+    networks: [recovery, restoration, inference]
+    volumes:
+      - ${IREC_SETTINGS:?Set IREC_SETTINGS with backend triton}:/irec/config.json:ro
+
+  triton:
+    image: ${TRITON_IMAGE:?Set the validated Triton image and version}
+    command: ["tritonserver", "--model-repository=/models", "--exit-on-error=false"]
+    networks: [inference]
+    volumes:
+      - ${TRITON_MODELS:?Set the Triton repository directory}:/models:ro
+    restart: unless-stopped
+
+networks:
+  inference:
+    internal: true

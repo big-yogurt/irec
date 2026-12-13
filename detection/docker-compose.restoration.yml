@@ -1,0 +1,40 @@
+# Optional layer on top of docker-compose.recovery.yml for the durable recovery journal.
+services:
+  recovery:
+    networks: [recovery, restoration]
+    environment:
+      IREC_DATABASE_URL: "host=restoration-db dbname=restoration user=irec_service"
+      PGPASSWORD: ${RESTORATION_WRITER_PASSWORD:?Set a separate writer password}
+    volumes:
+      - ${IREC_SETTINGS:-../cmd/irec/config.json}:/irec/config.json:ro
+      - restoration-images:/irec/diagnostics
+    depends_on:
+      restoration-db:
+        condition: service_healthy
+
+  restoration-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: restoration
+      POSTGRES_PASSWORD: ${RESTORATION_ADMIN_PASSWORD:?Set a separate restoration administrator password}
+      RESTORATION_WRITER_PASSWORD: ${RESTORATION_WRITER_PASSWORD:?Set a separate writer password}
+    networks: [restoration]
+    volumes:
+      - restoration-pg:/var/lib/postgresql/data
+      - ../cmd/irec/migrations/001_restoration.sql:/docker-entrypoint-initdb.d/001.sql:ro
+      - ../cmd/irec/tools/init-writer.sh:/docker-entrypoint-initdb.d/002.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d restoration"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+networks:
+  restoration:
+    internal: true
+
+volumes:
+  restoration-pg:
+  restoration-images:

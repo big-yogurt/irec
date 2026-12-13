@@ -1,0 +1,13 @@
+{
+    auto_https disable_redirects
+}
+
+https://{$DETECTION_HOST:localhost} {
+    tls internal
+    handle_path /live* {
+        reverse_proxy detection-service:9091
+    }
+    handle {
+        reverse_proxy detection-service:8080
+    }
+}

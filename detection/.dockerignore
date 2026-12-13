@@ -1,0 +1,8 @@
+target/
+client/
+.venv-train/
+data/
+runs/
+dist/
+config.json
+*.onnx

@@ -1,0 +1,20 @@
+services:
+  detection-service:
+    environment:
+      DETECTION_RECOVERY_ENDPOINT: https://recovery:50051
+      DETECTION_RECOVERY_CA_FILE: /run/recovery/ca.crt
+    networks: [application, database, recovery]
+    volumes:
+      - ${RECOVERY_CA_FILE:?Set RECOVERY_CA_FILE}:/run/recovery/ca.crt:ro
+
+  recovery:
+    build: ../cmd/irec
+    networks: [recovery]
+    volumes:
+      - ${RECOVERY_MODEL:?Set RECOVERY_MODEL}:/irec/model/model.onnx:ro
+      - ${RECOVERY_TLS_DIR:?Set RECOVERY_TLS_DIR}:/irec/certs:ro
+    restart: unless-stopped
+
+networks:
+  recovery:
+    internal: true
