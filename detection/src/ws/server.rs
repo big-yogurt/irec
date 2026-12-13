@@ -54,7 +54,12 @@ pub struct CodeServer {
 impl CodeServer {
     pub async fn start(cfg: &WebSocketConfig, keys: Option<Arc<ApiKeyService>>) -> Result<Self> {
         let (tx, _) = broadcast::channel(CHANNEL_CAPACITY);
-        let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
+        let ip = if cfg.loopback_only {
+            [127, 0, 0, 1]
+        } else {
+            [0, 0, 0, 0]
+        };
+        let addr = SocketAddr::from((ip, cfg.port));
         let listener = TcpListener::bind(addr).await?;
         let state = SubscriptionState {
             tx: tx.clone(),

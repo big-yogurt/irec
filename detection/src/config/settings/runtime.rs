@@ -62,6 +62,8 @@ impl Default for RestoreConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebSocketConfig {
+    #[serde(default)]
+    pub loopback_only: bool,
     pub port: u16,
     pub repeat_time_ms: u64,
 }
@@ -70,6 +72,7 @@ impl Default for WebSocketConfig {
     fn default() -> Self {
         Self {
             port: defaults::WS_PORT,
+            loopback_only: false,
             repeat_time_ms: defaults::WS_REPEAT_MS,
         }
     }

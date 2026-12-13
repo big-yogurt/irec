@@ -1,8 +1,8 @@
-//! Точка входа приложения: логин по API-ключу, затем главное окно.
-
 #include <QApplication>
-#include <QMessageBox>
-#include <QTimer>
+#include <QJsonDocument>
+#include <QNetworkProxy>
+#include <QRegularExpression>
+#include <QFile>
 
 #include "ApiClient.hpp"
 #include "LoginDialog.hpp"
@@ -16,18 +16,32 @@ int main(int argc, char *argv[])
     app.setApplicationName("iREC");
     app.setOrganizationName("iREC");
 
-    // Диалог входа: ключ API вместо логина/пароля.
-    LoginDialog login;
-    if (login.exec() != QDialog::Accepted)
-        return 0;
-
     ApiClient client;
-    client.setBaseUrl(login.baseUrl());
-    client.setApiKey(login.apiKey());
-
+    if (app.arguments().contains("--local-session"))
+    {
+        // Only loopback ports and an ephemeral key are accepted over the launcher's pipe.
+        QFile pipe;
+        if (!pipe.open(stdin,QIODevice::ReadOnly)) return 2;
+        const auto session = QJsonDocument::fromJson(pipe.readLine(1024)).object();
+        const int api = session["api"].toInt();
+        const int stream = session["stream"].toInt();
+        const auto key = session["key"].toString();
+        if (api<1 || api>65535 || stream<1 || stream>65535 ||
+            !QRegularExpression("^[0-9a-f]{64}$").match(key).hasMatch()) return 2;
+        QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
+        client.setBaseUrl(QString("http://127.0.0.1:%1").arg(api));
+        client.setLocalStreamPort(stream);
+        client.setApiKey(key);
+    }
+    else
+    {
+        LoginDialog login;
+        if (login.exec()!=QDialog::Accepted) return 0;
+        client.setBaseUrl(login.baseUrl());
+        client.setApiKey(login.apiKey());
+    }
     MainWindow window;
     window.setApiClient(&client);
     window.show();
-
     return app.exec();
 }

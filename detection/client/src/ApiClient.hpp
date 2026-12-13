@@ -36,6 +36,8 @@ public:
 
     void setBaseUrl(const QString &url);
     void setApiKey(const QString &key);
+    void setLocalStreamPort(quint16 port) { m_localStreamPort=port; }
+    bool localSession() const { return m_localStreamPort!=0; }
     QString apiKey() const { return m_apiKey; }
 
     void fetchSession();
@@ -122,5 +124,6 @@ private:
     bool m_monitorBusy = false;
     quint64 m_recentGeneration = 0;
     QString m_baseUrl;
+    quint16 m_localStreamPort=0;
     QString m_apiKey;
 };

@@ -33,6 +33,11 @@ MainWindow::MainWindow(QWidget *parent)
 void MainWindow::setApiClient(ApiClient *client)
 {
     m_client = client;
+    if (client->localSession())
+    {
+        setWindowTitle("iREC — Локальный стенд");
+        statusBar()->insertPermanentWidget(0,new QLabel("Локальный стенд   ·   Данные сессии временные"),1);
+    }
 
     connect(m_client, &ApiClient::eventsFetched, this, [this](const QJsonArray &events)
     {
@@ -147,18 +152,24 @@ void MainWindow::setApiClient(ApiClient *client)
             scroll->setWidget(m_admin);
             scroll->setWidgetResizable(true);
             m_tabs->addTab(scroll, "Администрирование");
+            if (m_client->localSession()) m_tabs->setCurrentWidget(scroll);
             m_client->fetchModels();
             m_client->fetchKeys();
         }
         auto *monitor = new MonitorPage(m_client);
         const int index=m_tabs->addTab(monitor,"Мониторинг");
         m_tabs->setTabVisible(index,false);
-        connect(m_client,&ApiClient::camerasFetched,monitor,[this,monitor,index](const QJsonArray &sources) {
+        connect(m_client,&ApiClient::camerasFetched,monitor,[this,monitor,index,first=m_client->localSession()](const QJsonArray &sources) mutable {
             monitor->updateSources(sources);
             bool allowed=false;
             for (const auto &row : sources)
                 allowed |= row.toObject()["monitor_allowed"].toBool();
             m_tabs->setTabVisible(index,allowed);
+            if (first)
+            {
+                first=false;
+                if (allowed) m_tabs->setCurrentIndex(index);
+            }
         });
         m_client->connectLive();
         if (mayConfigure && allCameras)
