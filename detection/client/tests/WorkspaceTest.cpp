@@ -1,3 +1,4 @@
+#include "MonitorFixture.hpp"
 #include <QDoubleSpinBox>
 #include "ApiClient.hpp"
 #include "LoginDialog.hpp"
@@ -29,6 +30,46 @@ class WorkspaceTest : public QObject
         LoginDialog login;
         login.show();
         snapshot(login, "login");
+    }
+    void monitor()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        ApiClient client;
+        client.setBaseUrl(QString("http://127.0.0.1:%1").arg(server.serverPort()));
+        MainWindow window;
+        window.setApiClient(&client);
+        window.show();
+        client.sessionFetched("admin", true);
+        auto *tabs = window.findChild<QTabWidget *>();
+        int page = tabs->count() - 1;
+        QVERIFY(!tabs->isTabVisible(page));
+        client.camerasFetched(QJsonArray{
+            QJsonObject{{"external_id", "USB-03"}, {"kind", "usb"}, {"active", true}, {"monitor_allowed", true}}});
+        QVERIFY(tabs->isTabVisible(page));
+        tabs->setCurrentIndex(page);
+        QCoreApplication::processEvents();
+        client.liveConnected(true);
+        client.connectionChanged(true);
+        const auto data = MonitorFixture::frame();
+        client.monitorFetched("USB-03", data);
+        auto *code = tabs->widget(page)->findChild<QLabel *>("monitorCode");
+        QCOMPARE(code->text(), "IREC-01");
+        snapshot(window, "monitor");
+        auto *pause = tabs->widget(page)->findChild<QPushButton *>("primary");
+        pause->click();
+        client.monitorFetched("USB-03", {});
+        QCOMPARE(code->text(), "IREC-01");
+        pause->click();
+        client.monitorFetched("other", {});
+        QCOMPARE(code->text(), "IREC-01");
+        client.monitorFetched("USB-03", {{"available", false}});
+        QCOMPARE(code->text(), "—");
+        client.monitorFetched("USB-03", data);
+        tabs->setCurrentIndex(0);
+        QCOMPARE(code->text(), "—");
+        client.camerasFetched(QJsonArray{});
+        QVERIFY(!tabs->isTabVisible(page));
     }
     void scopedThresholds()
     {
@@ -69,7 +110,7 @@ class WorkspaceTest : public QObject
         QVERIFY(tabs);
         QCOMPARE(tabs->isTabVisible(2), role != "operator");
         QCOMPARE(tabs->isTabVisible(3), role != "operator");
-        QCOMPARE(tabs->count(), role == "operator" ? 4 : 5);
+        QCOMPARE(tabs->count(), role == "operator" ? 5 : 6);
         const QStringList cameras = {"DM-01", "DM-02", "USB-03"};
         const QStringList types = {"rtsp", "gige", "usb"};
         const QStringList names = {"Входной контроль", "Участок маркировки", "Контрольный стенд"};
@@ -135,7 +176,7 @@ class WorkspaceTest : public QObject
         if (role == "admin")
         {
             const QStringList pages = {"journal", "cameras", "stats", "settings", "admin"};
-            for (int i = 1; i < tabs->count(); ++i)
+            for (int i = 1; i < 5; ++i)
             {
                 tabs->setCurrentIndex(i);
                 if (i == 3)

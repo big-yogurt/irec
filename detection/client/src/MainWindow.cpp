@@ -1,3 +1,4 @@
+#include "MonitorPage.hpp"
 #include "Workspace.hpp"
 #include <QComboBox>
 #include "MainWindow.hpp"
@@ -149,6 +150,16 @@ void MainWindow::setApiClient(ApiClient *client)
             m_client->fetchModels();
             m_client->fetchKeys();
         }
+        auto *monitor = new MonitorPage(m_client);
+        const int index=m_tabs->addTab(monitor,"Мониторинг");
+        m_tabs->setTabVisible(index,false);
+        connect(m_client,&ApiClient::camerasFetched,monitor,[this,monitor,index](const QJsonArray &sources) {
+            monitor->updateSources(sources);
+            bool allowed=false;
+            for (const auto &row : sources)
+                allowed |= row.toObject()["monitor_allowed"].toBool();
+            m_tabs->setTabVisible(index,allowed);
+        });
         m_client->connectLive();
         if (mayConfigure && allCameras)
             onRefreshThresholds();

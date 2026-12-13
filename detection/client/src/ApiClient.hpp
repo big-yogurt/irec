@@ -53,6 +53,7 @@ public:
 
     // Камеры.
     void fetchCameras();
+    void fetchMonitor(const QString &id);
     void discoverUsb();
     void createCamera(const QString &externalId, const QString &kind,
                       const QString &displayName, const QString &partType, const QString &address = {});
@@ -95,6 +96,7 @@ signals:
     void statsFetched(const QJsonArray &rows, double recoveredFraction);
     void usbDevicesFetched(const QJsonArray &devices, const QJsonObject &modes);
     void camerasFetched(const QJsonArray &cameras);
+    void monitorFetched(const QString &id, const QJsonObject &frame);
     void thresholdsFetched(float confidence, float sharpness, int version, const QString &camera = {});
     void keysFetched(const QJsonArray &keys);
     void modelsFetched(const QJsonArray &models);
@@ -117,6 +119,7 @@ private:
     QString m_cursorCamera;
     qint64 m_cursor = -1;
     bool m_fetchingRecent = false;
+    bool m_monitorBusy = false;
     quint64 m_recentGeneration = 0;
     QString m_baseUrl;
     QString m_apiKey;

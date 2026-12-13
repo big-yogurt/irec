@@ -68,9 +68,20 @@ void ApiClient::sendRequest(const QString &method, const QString &path,
         ApiResult result;
         result.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray payload = reply->readAll();
-        result.raw = QString::fromUtf8(payload);
+
 
         const QUrl url = reply->request().url();
+        if (url.path().startsWith("/api/cameras/") && url.path().endsWith("/monitor"))
+        {
+            m_monitorBusy = false;
+            QJsonObject frame;
+            if (result.ok() && reply->error()==QNetworkReply::NoError)
+                frame=QJsonDocument::fromJson(payload).object();
+            emit monitorFetched(url.path(QUrl::FullyDecoded).section('/',3,3),frame);
+            reply->deleteLater();
+            return;
+        }
+        result.raw = QString::fromUtf8(payload);
         const bool recent = recentGeneration.has_value() && !QUrlQuery(url).hasQueryItem("offset");
         if (recent)
             m_fetchingRecent = false;

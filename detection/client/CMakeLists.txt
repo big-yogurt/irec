@@ -19,6 +19,7 @@ add_library(detection_http STATIC
     src/api/cameras/deactivateCamera.cpp
     src/api/cameras/fetchCalibrationFrame.cpp
     src/api/cameras/fetchCameras.cpp
+    src/api/cameras/fetchMonitor.cpp
     src/api/cameras/discoverUsb.cpp
     src/api/events/connectLive.cpp
     src/api/events/fetchEvents.cpp
@@ -42,6 +43,7 @@ target_include_directories(detection_http PUBLIC src)
 target_link_libraries(detection_http PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets)
 
 set(SOURCES
+    src/MonitorPage.cpp src/MonitorCanvas.cpp
     src/ConfigurationPages.cpp src/Workspace.cpp src/WorkspaceTable.cpp src/Journal.cpp
     src/MainWindow.cpp
     src/MainWindowLayout.cpp

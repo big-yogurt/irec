@@ -33,3 +33,4 @@ QLabel#empty {color:#526a80;font-size:14px;}
 QLabel#lead {font-weight:700;font-size:18px;}
 QLabel#warning {background:#fff1d9;color:#824406;padding:10px;font-weight:600;}
 QToolTip {color:white;background:#16314a;border:0;padding:7px;}
+QPushButton:checked {background:#d9ecff;color:#174eae;border-color:#528ada;}
