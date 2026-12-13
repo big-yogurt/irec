@@ -28,7 +28,7 @@ int main(int argc, char *argv[])
         const int stream = session["stream"].toInt();
         const auto key = session["key"].toString();
         if (api<1 || api>65535 || stream<1 || stream>65535 ||
-            !QRegularExpression("^[0-9a-f]{64}$").match(key).hasMatch()) return 2;
+            !QRegularExpression("^[0-9A-Za-z]{64}\\z").match(key).hasMatch()) return 2;
         QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
         recoveryEnabled=session["recovery"].toBool();
         client.setBaseUrl(QString("http://127.0.0.1:%1").arg(api));
