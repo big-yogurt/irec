@@ -16,6 +16,7 @@ impl Worker {
         frame: &Frame,
         thresholds: Thresholds,
         calibration: Calibration,
+        watching: bool,
     ) -> (Vec<ProcessingResult>, Option<i32>) {
         let expected = (frame.width as usize)
             .checked_mul(frame.height as usize)
@@ -30,11 +31,14 @@ impl Worker {
             );
         }
 
+        let start = Instant::now();
         let gray = Prepare::grayscale(frame);
         let focus = laplacian_variance(&gray.data, gray.width as usize, gray.height as usize);
         if focus < thresholds.sharpness {
             self.shared.stats.blurry.fetch_add(1, Ordering::Relaxed);
-            return (vec![ProcessingResult::new(ScanEventState::Blurred)], None);
+            let mut result = ProcessingResult::new(ScanEventState::Blurred);
+            result.timings.prepare_us = start.elapsed().as_micros() as u64;
+            return (vec![result], None);
         }
 
         let detector_input = self.prep.run(&gray);
@@ -82,11 +86,19 @@ impl Worker {
         } else {
             Vec::new()
         };
+        let timings = crate::sources::Timings {
+            prepare_us: inference.duration_since(start).as_micros() as u64,
+            detect_us: inference.elapsed().as_micros() as u64,
+            ..Default::default()
+        };
         self.shared.preview.show(&gray, &regions);
 
         if regions.is_empty() {
             return (
-                vec![ProcessingResult::new(ScanEventState::NoCandidate)],
+                vec![ProcessingResult {
+                    timings,
+                    ..ProcessingResult::new(ScanEventState::NoCandidate)
+                }],
                 version,
             );
         }
@@ -96,8 +108,11 @@ impl Worker {
             .into_iter()
             .enumerate()
             .map(|(index, region)| {
+                let rectify = Instant::now();
                 let check = check_contour(&region.corners, gray.width as f32, gray.height as f32);
                 let mut result = ProcessingResult::new(ScanEventState::InvalidGeometry);
+                result.score = Some(region.score);
+                result.timings = timings.clone();
                 let [tl, tr, br, bl] =
                     order_corners(region.corners).map(|point| [point.x, point.y]);
                 if check != ContourCheck::NonFinite {
@@ -115,8 +130,10 @@ impl Worker {
                         return result;
                     }
                 };
+                result.timings.rectify_us = rectify.elapsed().as_micros() as u64;
                 self.shared.preview.show_crop(&crop);
                 let refinement = refinements.get(index).and_then(Option::as_ref);
+                let decoding = Instant::now();
                 let outcome = self.reader.read_with_fallback(
                     &crop,
                     &self.cropper,
@@ -124,17 +141,24 @@ impl Worker {
                     &region,
                     refinement.map(|fit| &fit.original),
                 );
+                result.timings.decode_us = decoding.elapsed().as_micros() as u64;
                 result.attempts = outcome.attempts;
                 result.code = outcome.text;
                 result.encoding = outcome.encoding;
                 if result.code.is_some() {
                     result.state = ScanEventState::Decoded;
+                    if watching && index < 8 {
+                        result.aligned = Some(std::sync::Arc::new(crop));
+                    }
                 } else {
                     result.state = ScanEventState::Unreadable;
                     result.crop = Some(match refinement {
                         Some(fit) => fit.recovery_crop(&decoding_frame, &self.cropper, crop),
                         None => crop,
                     });
+                    if watching && index < 8 {
+                        result.aligned = result.crop.clone().map(std::sync::Arc::new);
+                    }
                 }
                 result
             })

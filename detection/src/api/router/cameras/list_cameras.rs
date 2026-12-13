@@ -48,7 +48,9 @@ pub(in crate::api::router) async fn list_cameras(
                 .into_iter()
                 .map(|camera| {
                     let (mode, reason) = state.inner.cameras.status(&camera.external_id);
-                    let mut value = serde_json::to_value(camera).unwrap_or_default();
+                    let mut value = serde_json::to_value(&camera).unwrap_or_default();
+                    value["monitor_allowed"] =
+                        json!(super::monitor::allowed(&role, &camera.external_id));
                     value["mode"] = json!(mode);
                     value["reason"] = json!(reason);
                     value

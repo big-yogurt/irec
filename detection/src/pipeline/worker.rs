@@ -141,8 +141,9 @@ impl Worker {
         self.shared.stats.processed.fetch_add(1, Ordering::Relaxed);
         self.frame_counter += 1;
 
+        let watching = self.shared.cameras.watching(&frame.camera_id);
         let (results, model_version) =
-            tokio::task::block_in_place(|| self.process(&frame, thresholds, calibration));
+            tokio::task::block_in_place(|| self.process(&frame, thresholds, calibration, watching));
         self.shared
             .stats
             .total_frame_ms
@@ -152,8 +153,26 @@ impl Worker {
             self.pace.mark_seen();
         }
 
-        for mut result in results {
+        if watching {
+            let marks = results
+                .iter()
+                .enumerate()
+                .take(64)
+                .map(|(slot, r)| {
+                    let mut mark = r.mark(self.frame_counter, slot);
+                    if r.crop.is_some() && self.restore.is_some() {
+                        mark.state = ScanEventState::RecoveryPending;
+                    }
+                    mark
+                })
+                .collect();
+            self.shared
+                .cameras
+                .show_frame(frame.clone(), self.frame_counter, marks);
+        }
+        for (slot, mut result) in results.into_iter().enumerate() {
             let context = EventContext {
+                monitor_slot: (watching && slot < 64).then_some(slot),
                 repository: self.repository.clone(),
                 shared: self.shared.clone(),
                 reader: self.reader.clone(),

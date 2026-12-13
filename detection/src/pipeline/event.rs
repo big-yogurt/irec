@@ -12,6 +12,7 @@ use crate::ws::EventMessage;
 use super::{ProcessingResult, Shared};
 
 pub(super) struct EventContext {
+    pub(super) monitor_slot: Option<usize>,
     pub(super) repository: Option<Arc<Repository>>,
     pub(super) shared: Arc<Shared>,
     pub(super) reader: Arc<Reader>,
@@ -51,11 +52,20 @@ impl EventContext {
         self.shared
             .cameras
             .set_recovery_failed(&self.camera_id, reply.is_err());
+        result.timings.rpc_us = Some(rpc_start.elapsed().as_micros() as u64);
         match reply {
             Ok(fixed) => {
                 self.shared.preview.show_restored(&fixed);
+                let reread = Instant::now();
                 let framed = Cropper::new().quiet_zone(&fixed);
                 let outcome = tokio::task::block_in_place(|| self.reader.read_roi(&framed));
+                result.timings.reread_us = Some(reread.elapsed().as_micros() as u64);
+                if self.monitor_slot.is_some() {
+                    if result.aligned.is_none() {
+                        result.aligned = Some(Arc::new(crop));
+                    }
+                    result.fixed = Some(Arc::new(fixed));
+                }
                 result
                     .attempts
                     .extend(outcome.attempts.into_iter().map(|mut attempt| {
@@ -107,6 +117,11 @@ impl EventContext {
     }
 
     pub(super) async fn finish(self, result: ProcessingResult) {
+        if let Some(slot) = self.monitor_slot {
+            self.shared
+                .cameras
+                .finish_mark(&self.camera_id, result.mark(self.frame_index as u64, slot));
+        }
         let mut event = self.event(&result);
 
         if let Some(repo) = &self.repository {

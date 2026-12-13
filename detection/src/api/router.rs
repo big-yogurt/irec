@@ -31,6 +31,7 @@ mod thresholds;
 use self::{
     cameras::{
         calibrate, control_frame, control_image, create_camera, deactivate_camera, list_cameras,
+        monitor,
     },
     events::list_events,
     health::health,
@@ -80,6 +81,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(control_frame).post(calibrate),
         )
         .route("/api/cameras/{ext}/calibration/frame", get(control_image))
+        .route("/api/cameras/{ext}/monitor", get(monitor))
         // Версии модели (админ публикует, все видят):
         .route("/api/models", get(list_models).post(register_model))
         .route("/api/models/{id}/publish", post(publish_model))

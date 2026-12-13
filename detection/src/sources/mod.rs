@@ -13,4 +13,5 @@ pub use control::{CameraControl, ControlFrame};
 mod usb;
 pub use usb::usb_devices;
 mod usb_modes;
+pub(crate) use control::monitor::{Candidate, Snapshot, Timings};
 pub use usb_modes::usb_modes;

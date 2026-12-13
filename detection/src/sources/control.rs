@@ -8,7 +8,9 @@ use crate::config::{Calibration, Thresholds};
 use crate::data::Frame;
 use crate::repository::{CameraRecord, Repository};
 
+pub(crate) mod monitor;
 struct CameraState {
+    monitor: monitor::Monitor,
     active: bool,
     calibration: Option<Calibration>,
     observed: Option<ControlFrame>,
@@ -56,6 +58,7 @@ impl CameraControl {
         self.cameras.lock().unwrap().insert(
             id.into(),
             CameraState {
+                monitor: Default::default(),
                 calibration,
                 active: saved.is_none_or(|camera| camera.active),
                 observed: None,
@@ -72,6 +75,10 @@ impl CameraControl {
     pub fn observe(&self, frame: Arc<Frame>, hot: bool) -> Option<Calibration> {
         let mut cameras = self.cameras.lock().unwrap();
         let state = cameras.get_mut(&frame.camera_id)?;
+        state.monitor.expire();
+        if !state.model_ready || state.calibration.is_none() {
+            state.monitor = Default::default();
+        }
         state.hot = hot;
         state.observed = Some(ControlFrame {
             width: frame.width,
@@ -106,12 +113,14 @@ impl CameraControl {
         if let Some(state) = self.cameras.lock().unwrap().get_mut(id) {
             state.active = true;
             state.calibration = Some(calibration);
+            state.monitor = Default::default();
         }
     }
 
     pub fn disable(&self, id: &str) {
         if let Some(state) = self.cameras.lock().unwrap().get_mut(id) {
             state.active = false;
+            state.monitor = Default::default();
         }
     }
 

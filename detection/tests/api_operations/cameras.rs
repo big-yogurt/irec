@@ -37,6 +37,19 @@ async fn camera_keys_journal_statistics_and_retrain_use_real_router() {
         data: vec![128; 64],
     });
     assert!(f.cameras.observe(frame.clone(), false).is_none());
+    let monitor = format!("{camera_path}/monitor");
+    let preview = f.get(&monitor, &f.admin).await;
+    assert_eq!(preview["available"], true);
+    assert_eq!(preview["width"], 8);
+    assert!(preview["image"].as_str().unwrap().starts_with("/9j/"));
+    f.call(
+        "GET",
+        &monitor,
+        &f.engineer,
+        Value::Null,
+        StatusCode::FORBIDDEN,
+    )
+    .await;
     let calibration = format!("{camera_path}/calibration");
     assert_eq!(f.get(&calibration, &f.admin).await["frame"]["width"], 8);
     assert!(

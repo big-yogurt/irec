@@ -15,3 +15,5 @@ pub(super) use control_image::control_image;
 
 mod calibrate;
 pub(super) use calibrate::calibrate;
+mod monitor;
+pub(super) use monitor::monitor;

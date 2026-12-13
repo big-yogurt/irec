@@ -26,6 +26,10 @@ struct Shared {
 }
 
 struct ProcessingResult {
+    timings: crate::sources::Timings,
+    score: Option<f32>,
+    aligned: Option<Arc<Frame>>,
+    fixed: Option<Arc<Frame>>,
     state: ScanEventState,
     corners: Option<Corners>,
     code: Option<String>,
@@ -37,8 +41,27 @@ struct ProcessingResult {
 }
 
 impl ProcessingResult {
+    fn mark(&self, index: u64, slot: usize) -> crate::sources::Candidate {
+        crate::sources::Candidate {
+            index,
+            slot,
+            corners: self.corners,
+            confidence: self.score,
+            state: self.state,
+            code: self.code.clone(),
+            encoding: self.encoding,
+            timings: self.timings.clone(),
+            crop: self.aligned.clone(),
+            restored: self.fixed.clone(),
+        }
+    }
+
     fn new(state: ScanEventState) -> Self {
         Self {
+            timings: Default::default(),
+            score: None,
+            aligned: None,
+            fixed: None,
             state,
             corners: None,
             code: None,
