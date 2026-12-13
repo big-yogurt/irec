@@ -49,26 +49,54 @@ void MonitorCanvas::paintEvent(QPaintEvent *)
     QRect video(QPoint(), m_source.scaled(size() - QSize(12, 12), Qt::KeepAspectRatio));
     video.moveCenter(rect().center());
     p.drawPixmap(video, m_image);
-    p.setClipRect(video);
-    for (const auto &entry : m_marks)
+    drawMarks(p, video, m_source, m_marks, m_slot);
+}
+
+namespace
+{
+QPolygonF mapCorners(const QJsonObject &mark, const QRect &video, QSize source)
+{
+    if (source.isEmpty()) return {};
+    const auto corners = mark["corners"].toObject();
+    QPolygonF polygon;
+    for (const auto *key : {"tl", "tr", "br", "bl"})
     {
-        const auto mark = entry.toObject();
-        const auto corners = mark["corners"].toObject();
-        QPolygonF polygon;
-        for (const auto *key : {"tl", "tr", "br", "bl"})
-        {
-            const auto v = corners[key].toArray();
-            if (v.size() != 2) break;
-            polygon << QPointF(video.x() + v.at(0).toDouble() * video.width() / m_source.width(),
-                               video.y() + v.at(1).toDouble() * video.height() / m_source.height());
-        }
+        const auto v = corners[key].toArray();
+        if (v.size() != 2 || !v.at(0).isDouble() || !v.at(1).isDouble()) return {};
+        polygon << QPointF(video.x() + v.at(0).toDouble() * video.width() / source.width(),
+                           video.y() + v.at(1).toDouble() * video.height() / source.height());
+    }
+    return polygon;
+}
+}
+
+QPixmap MonitorCanvas::sourceRegion(const QJsonObject &mark) const
+{
+    const auto polygon = mapCorners(mark, m_image.rect(), m_source);
+    if (polygon.isEmpty()) return {};
+    const auto box = polygon.boundingRect().toAlignedRect();
+    const int pad = qMax(box.width(), box.height()) / 10;
+    const auto roi = box.adjusted(-pad, -pad, pad, pad).intersected(m_image.rect());
+    return roi.isEmpty() ? QPixmap() : m_image.copy(roi);
+}
+
+void MonitorCanvas::drawMarks(QPainter &p, const QRect &video, QSize source,
+                              const QJsonArray &marks, int selectedSlot)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setClipRect(video);
+    for (int i = 0; i < marks.size(); ++i)
+    {
+        const auto mark = marks.at(i).toObject();
+        const auto polygon = mapCorners(mark, video, source);
         if (polygon.size() != 4) continue;
         const auto state = mark["state"].toString();
         const QColor color(state == "decoded"                  ? "#35ffd2"
                            : state == "decoded_after_recovery" ? "#7ebaff"
                                                                : "#ffbc55");
-        const int slot = mark["slot"].toInt();
-        const bool selected = slot == m_slot;
+        const int slot = mark["slot"].toInt(i);
+        const bool selected = slot == selectedSlot;
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(QColor(0, 0, 0, 165), selected ? 5 : 3));
         p.drawPolygon(polygon);
@@ -88,4 +116,5 @@ void MonitorCanvas::paintEvent(QPaintEvent *)
         p.setPen(QColor("#0c2133"));
         p.drawText(tag, Qt::AlignCenter, label);
     }
+    p.restore();
 }

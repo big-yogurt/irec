@@ -60,6 +60,15 @@ public:
     void createCamera(const QString &externalId, const QString &kind,
                       const QString &displayName, const QString &partType, const QString &address = {});
     void deactivateCamera(const QString &externalId);
+    void updateCamera(const QString &externalId, int revision, const QString &address, double processFps, double streamFps);
+    void createTrainingDataset(const QString &target, const QString &label);
+    void createTrainingJob(const QString &datasetId, const QString &target, const QString &mode, int epochs,
+                           qint64 fromJobId = 0);
+    void fetchTrainingJobs();
+    void publishTrainingJob(qint64 id);
+    qint64 nextInspection() { return ++m_inspection; }
+    void inspectFile(const QByteArray &bytes, bool recover, qint64 generation);
+    void cancelTrainingJob(qint64 id);
     void fetchCalibrationFrame(const QString &id);
     void calibrateCamera(const QString &id, const QJsonArray &zone);
     void startBackup();
@@ -108,10 +117,16 @@ signals:
     void modelRegistered(qint64 id);
     void backupChanged(const QJsonObject &job);
     void operationCompleted();
+    void trainingJobsFetched(const QJsonArray &jobs);
+    void trainingDatasetCreated(const QJsonObject &dataset);
+    void trainingJobQueued(qint64 id);
+    void inspectionFailed(qint64 generation, const QString &message);
+    void mediaInspected(const QJsonObject &result);
     void retrainSubmitted(qint64 id);
     void keyCreated(const QString &key);
 
 private:
+    qint64 m_inspection = 0;
     void sendRequest(const QString &method, const QString &path,
                      const QJsonObject &body = {},
                      std::optional<quint64> recentGeneration = std::nullopt);

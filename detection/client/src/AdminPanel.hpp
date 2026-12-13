@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QHash>
+#include <QJsonObject>
 #include <QWidget>
 
 class ApiClient;
@@ -14,6 +16,8 @@ public:
 
 private:
     void addSource();
+    void editSource();
+    void setupTraining();
     void setupCameras();
     void setupKeys();
     void setupModels();
@@ -21,4 +25,7 @@ private:
 
     ApiClient *m_client;
     QComboBox *m_cameras = nullptr;
+    QHash<QString, QJsonObject> m_cameraRows;
+    QString m_datasetId;
+    QString m_datasetTarget;
 };

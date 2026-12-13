@@ -17,6 +17,7 @@ add_library(detection_http STATIC
     src/api/cameras/calibrateCamera.cpp
     src/api/cameras/createCamera.cpp
     src/api/cameras/deactivateCamera.cpp
+    src/api/cameras/updateCamera.cpp
     src/api/cameras/fetchCalibrationFrame.cpp
     src/api/cameras/fetchCameras.cpp
     src/api/cameras/fetchMonitor.cpp
@@ -38,6 +39,12 @@ add_library(detection_http STATIC
     src/api/session/fetchSession.cpp
     src/api/thresholds/fetchThresholds.cpp
     src/api/thresholds/setThresholds.cpp
+    src/api/training/cancelTrainingJob.cpp
+    src/api/training/createTrainingDataset.cpp
+    src/api/training/createTrainingJob.cpp
+    src/api/training/fetchTrainingJobs.cpp
+    src/api/training/publishTrainingJob.cpp
+    src/api/inspectFile.cpp
 )
 target_include_directories(detection_http PUBLIC src)
 target_link_libraries(detection_http PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets)
@@ -48,6 +55,7 @@ set(SOURCES
     src/MainWindow.cpp
     src/MainWindowLayout.cpp
     src/AdminPanel.cpp src/AddSource.cpp
+    src/MediaReview.cpp
     src/EventLogModel.cpp
     src/CameraStatusModel.cpp
     src/LoginDialog.cpp
@@ -57,6 +65,7 @@ set(SOURCES
 set(HEADERS
     src/MainWindow.hpp
     src/AdminPanel.hpp
+    src/MediaReview.hpp
     src/EventLogModel.hpp
     src/CameraStatusModel.hpp
     src/LoginDialog.hpp
@@ -102,4 +111,9 @@ if(BUILD_TESTING)
     target_include_directories(display_models_test PRIVATE src)
     target_link_libraries(display_models_test PRIVATE Qt6::Widgets Qt6::Test)
     add_test(NAME display_models COMMAND display_models_test)
+    qt_add_executable(media_review_test tests/MediaReviewTest.cpp)
+    target_include_directories(media_review_test PRIVATE src)
+    target_link_libraries(media_review_test PRIVATE workstation Qt6::Test)
+    add_test(NAME media_review COMMAND media_review_test)
+    set_tests_properties(media_review PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()

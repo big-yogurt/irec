@@ -57,7 +57,7 @@ void ApiClient::sendRequest(const QString &method, const QString &path,
     else
         reply = m_manager->sendCustomRequest(request, method.toUtf8(), body.isEmpty() ? nullptr : QJsonDocument(body).toJson());
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, method, recentGeneration]
+    connect(reply, &QNetworkReply::finished, this, [this, reply, method, recentGeneration, inspection = body["generation"].toInteger()]
     {
         if (recentGeneration && *recentGeneration != m_recentGeneration)
         {
@@ -99,7 +99,8 @@ void ApiClient::sendRequest(const QString &method, const QString &path,
             result.error = body["error"].toObject()["message"].toString();
             if (result.error.isEmpty())
                 result.error = reply->errorString();
-            emit apiError(result.error);
+            if (url.path() == "/api/inspect") emit inspectionFailed(inspection, result.error);
+            else emit apiError(result.error);
             reply->deleteLater();
             return;
         }
@@ -129,7 +130,8 @@ void ApiClient::sendRequest(const QString &method, const QString &path,
         if (doc.isNull())
         {
             result.error = "некорректный JSON в ответе";
-            emit apiError(result.error);
+            if (url.path() == "/api/inspect") emit inspectionFailed(inspection, result.error);
+            else emit apiError(result.error);
             reply->deleteLater();
             return;
         }
@@ -187,6 +189,18 @@ void ApiClient::sendRequest(const QString &method, const QString &path,
             emit modelsFetched(result.json["models"].toArray());
         else if (path == "/api/models" && method == "POST")
             emit modelRegistered(result.json["id"].toInteger());
+        else if (method == "PATCH" && path.startsWith("/api/cameras/"))
+            emit operationCompleted();
+        else if (path == "/api/training/jobs" && method == "GET")
+            emit trainingJobsFetched(result.json["jobs"].toArray());
+        else if (path == "/api/training/jobs" && method == "POST")
+            emit trainingJobQueued(result.json["id"].toInteger());
+        else if (method == "POST" && path.contains("/api/training/jobs/") && path.endsWith("/publish"))
+            emit operationCompleted();
+        else if (path == "/api/training/datasets" && method == "POST")
+            emit trainingDatasetCreated(result.json);
+        else if (path == "/api/inspect" && method == "POST")
+            emit mediaInspected(result.json);
         else if (path == "/api/retrain" && method == "GET")
             emit retrainFetched(result.json["requests"].toArray());
         else if (path == "/api/retrain" && method == "POST")

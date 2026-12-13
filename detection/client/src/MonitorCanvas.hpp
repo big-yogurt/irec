@@ -10,6 +10,9 @@ class MonitorCanvas : public QWidget
     void display(const QJsonObject &frame);
     void clear(const QString &text);
     void highlight(int slot);
+    QPixmap sourceRegion(const QJsonObject &mark) const;
+    static void drawMarks(QPainter &painter, const QRect &video, QSize source,
+                          const QJsonArray &marks, int selectedSlot);
 
   protected:
     void paintEvent(QPaintEvent *) override;

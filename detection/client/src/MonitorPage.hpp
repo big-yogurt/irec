@@ -1,5 +1,6 @@
 #pragma once
 #include <QWidget>
+#include <QPixmap>
 #include <QJsonObject>
 class ApiClient;
 class MonitorCanvas;
@@ -28,7 +29,11 @@ class MonitorPage final : public QWidget
     QTimer *m_timer;
     QComboBox *m_source, *m_mark;
     QPushButton *m_pause, *m_last;
-    QLabel *m_meta, *m_status, *m_code, *m_crop, *m_fixed, *m_detailFrame, *m_health;
+    QLabel *m_meta, *m_status, *m_code, *m_crop, *m_fixed, *m_detailFrame, *m_health, *m_diagNote;
     QList<QLabel *> m_times;
+    QLabel *m_beforeTitle, *m_afterTitle;
+    QPushButton *m_beforeZoom, *m_afterZoom;
+    QPixmap m_beforeImage, m_afterImage;
     QJsonObject m_frame;
+    qint64 m_generation = -1;
 };

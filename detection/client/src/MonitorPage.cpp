@@ -1,24 +1,33 @@
+#include "MediaReview.hpp"
 #include "MonitorPage.hpp"
 #include "MonitorCanvas.hpp"
 #include "ApiClient.hpp"
 #include "EventLabels.hpp"
 #include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
 #include <QGridLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QShortcut>
 #include <QTimer>
 #include <QVBoxLayout>
 
 namespace
 {
-void thumbnail(QLabel *label, const QJsonValue &value)
+QPixmap preview(const QJsonValue &value)
 {
     QPixmap image;
-    if (image.loadFromData(QByteArray::fromBase64(value.toString().toLatin1()), "JPEG"))
-        label->setPixmap(image.scaled(112, 112, Qt::KeepAspectRatio, Qt::FastTransformation));
-    else
-        label->setText("—");
+    image.loadFromData(QByteArray::fromBase64(value.toString().toLatin1()), "JPEG");
+    return image;
+}
+
+void thumbnail(QLabel *label, const QPixmap &image)
+{
+    if (image.isNull()) label->setText("—");
+    else label->setPixmap(image.scaled(210, 210, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 }
 QLabel *plain(const QString &text = {})
 {
@@ -45,6 +54,13 @@ MonitorPage::MonitorPage(ApiClient *client) : m_client(client)
     m_health = plain();
     tools->addWidget(m_health);
     tools->addSpacing(12);
+    auto *file = new QPushButton("Открыть изображение / видео");
+    connect(file, &QPushButton::clicked, this, [this] {
+        auto *dialog = new MediaReview(m_client, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->show();
+    });
+    tools->addWidget(file);
     m_pause = new QPushButton("Стоп-кадр");
     m_pause->setObjectName("primary");
     m_pause->setCheckable(true);
@@ -62,14 +78,15 @@ MonitorPage::MonitorPage(ApiClient *client) : m_client(client)
 
     auto *panel = new QFrame;
     panel->setObjectName("metric");
-    panel->setFixedWidth(366);
+    panel->setMinimumWidth(460);
+    panel->setMaximumWidth(620);
     auto *right = new QVBoxLayout(panel);
     right->setContentsMargins(16, 12, 16, 12);
     right->setSpacing(7);
     body->addWidget(panel);
     auto *options = new QHBoxLayout;
     m_mark = new QComboBox;
-    m_last = new QPushButton("Восстановление");
+    m_last = new QPushButton("Последний ответ");
     m_last->setCheckable(true);
     m_last->setToolTip("Показать последний ответ сервиса восстановления для этой камеры");
     options->addWidget(m_mark, 1);
@@ -91,13 +108,47 @@ MonitorPage::MonitorPage(ApiClient *client) : m_client(client)
     for (auto *label : {m_crop, m_fixed})
     {
         label->setAlignment(Qt::AlignCenter);
-        label->setFixedHeight(120);
+        label->setMinimumHeight(220);
         label->setStyleSheet("background:#eef3f8;border-radius:6px;");
     }
-    images->addWidget(plain("До обработки"), 0, 0);
-    images->addWidget(plain("После восстановления"), 0, 1);
+    m_beforeTitle = plain();
+    m_afterTitle = plain();
+    images->addWidget(m_beforeTitle, 0, 0);
+    images->addWidget(m_afterTitle, 0, 1);
     images->addWidget(m_crop, 1, 0);
     images->addWidget(m_fixed, 1, 1);
+    auto zoom = [](QWidget *parent, const QPixmap &source, const QString &title) {
+        auto *dialog = new QDialog(parent);
+        dialog->setWindowTitle(title);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->resize(720, 640);
+        auto *area = new QScrollArea(dialog);
+        auto *full = new QLabel;
+        full->setPixmap(source);
+        full->setAlignment(Qt::AlignCenter);
+        area->setWidget(full);
+        area->setWidgetResizable(false);
+        auto *box = new QVBoxLayout(dialog);
+        box->addWidget(area);
+        dialog->show();
+    };
+    m_beforeZoom = new QPushButton("Увеличить");
+    m_afterZoom = new QPushButton("Увеличить");
+    connect(m_beforeZoom, &QPushButton::clicked, this, [this, zoom] {
+        zoom(this, m_beforeImage, m_beforeTitle->text());
+    });
+    connect(m_afterZoom, &QPushButton::clicked, this, [this, zoom] {
+        zoom(this, m_afterImage, m_afterTitle->text());
+    });
+    images->addWidget(m_beforeZoom, 2, 0);
+    images->addWidget(m_afterZoom, 2, 1);
+    auto *legend = plain("Жёлтый — кандидат. Зелёный — прочитан сразу. Синий — прочитан после восстановления.");
+    legend->setWordWrap(true);
+    right->addWidget(legend);
+    m_diagNote = plain();
+    m_diagNote->setWordWrap(true);
+    m_diagNote->setObjectName("warning");
+    right->addWidget(m_diagNote);
     images->setColumnStretch(0, 1);
     images->setColumnStretch(1, 1);
     right->addLayout(images);
@@ -129,6 +180,7 @@ MonitorPage::MonitorPage(ApiClient *client) : m_client(client)
         details();
     });
     connect(m_last, &QPushButton::toggled, this, &MonitorPage::details);
+    connect(new QShortcut(QKeySequence(Qt::Key_Space), this), &QShortcut::activated, m_pause, &QPushButton::toggle);
     connect(m_pause, &QPushButton::toggled, this, [this](bool paused) {
         m_pause->setText(paused ? "Продолжить" : "Стоп-кадр");
         if (paused)
@@ -179,6 +231,7 @@ void MonitorPage::poll()
 
 void MonitorPage::reset(const QString &message)
 {
+    m_generation = -1;
     m_frame = {};
     m_canvas->clear(message);
     m_mark->clear();
@@ -194,6 +247,14 @@ void MonitorPage::reset(const QString &message)
 void MonitorPage::receive(const QString &id, const QJsonObject &frame)
 {
     if (!isVisible() || m_pause->isChecked() || id != m_source->currentData().toString()) return;
+    const auto generation = frame["generation"].toInteger();
+    if (m_generation >= 0 && generation != m_generation)
+    {
+        m_last->setChecked(false);
+        m_canvas->clear("Источник обновлён");
+        m_frame = {};
+    }
+    m_generation = generation;
     if (!frame["available"].toBool())
     {
         reset(frame.isEmpty() ? "Поток недоступен. Проверьте связь и права доступа." : "Нет свежего кадра");
@@ -203,12 +264,17 @@ void MonitorPage::receive(const QString &id, const QJsonObject &frame)
     m_canvas->display(frame);
     m_pause->setEnabled(true);
     const auto time = QDateTime::fromMSecsSinceEpoch(frame["captured_at"].toInteger()).toString("HH:mm:ss.zzz");
-    const auto fps = frame["fps"].isDouble() ? QString::number(frame["fps"].toDouble(), 'f', 1) : QString("—");
-    m_meta->setText(QString("%1    ·    %2 × %3    ·    Обработка  %4 кадр/с    ·    Просмотр до 5 кадр/с")
+    const auto rate = [](QJsonValue actual, QJsonValue requested) {
+        auto label = actual.isDouble() ? QString::number(actual.toDouble(), 'f', 1) + " кадр/с" : QString("—");
+        if (requested.isDouble()) label += QString(" (задано %1)").arg(requested.toDouble(), 0, 'f', 1);
+        return label;
+    };
+    m_meta->setText(QString("%1    ·    %2 × %3    ·    Обработка %4    ·    Поток %5")
                         .arg(time)
                         .arg(frame["width"].toInt())
                         .arg(frame["height"].toInt())
-                        .arg(fps));
+                        .arg(rate(frame["fps"], frame["process_fps_requested"]))
+                        .arg(rate(frame["stream_fps_actual"], frame["stream_fps_requested"])));
     const auto reason = frame["reason"].toString();
     const QString health = reason == "no_model"          ? "Нет модели"
                            : reason == "recovery_failed" ? "Ошибка восстановления"
@@ -222,7 +288,7 @@ void MonitorPage::receive(const QString &id, const QJsonObject &frame)
     for (const auto &entry : marks)
     {
         const auto mark = entry.toObject();
-        m_mark->addItem(mark["corners"].isObject() ? QString("Область %1").arg(mark["slot"].toInt() + 1) : "Кадр");
+        m_mark->addItem(mark["corners"].isObject() ? QString("Область %1 из %2").arg(mark["slot"].toInt() + 1).arg(marks.size()) : "Кадр");
     }
     if (selection >= 0 && selection < m_mark->count()) m_mark->setCurrentIndex(selection);
     m_last->setEnabled(frame["recovery"].isObject());
@@ -238,10 +304,13 @@ void MonitorPage::details()
     const auto mark = last                               ? m_frame["recovery"].toObject()
                       : slot >= 0 && slot < marks.size() ? marks.at(slot).toObject()
                                                          : QJsonObject();
-    m_canvas->highlight(last ? -1 : slot);
+    m_canvas->highlight(last ? -1 : mark["slot"].toInt(slot));
     const auto state = mark["state"].toString();
-    QString caption = last ? "Восстановление  ·  кадр " : "Кадр ";
-    caption += QString::number(mark["index"].toInteger());
+    QString caption = last ? "Последний ответ  ·  " : "";
+    const auto cameraId = m_frame["camera_id"].toString();
+    caption += QString("%1  ·  кадр %2")
+                   .arg(cameraId.isEmpty() ? m_source->currentData().toString() : cameraId)
+                   .arg(mark["index"].toInteger());
     if (mark["confidence"].isDouble())
         caption += QString("   /   %1 %").arg(mark["confidence"].toDouble() * 100, 0, 'f', 1);
     m_detailFrame->setText(mark.isEmpty() ? "Нет результатов" : caption);
@@ -256,8 +325,30 @@ void MonitorPage::details()
     code.replace(QChar(0x1d), QString("⟨GS⟩"));
     m_code->setText(code.isEmpty() ? "—" : code);
     m_code->setToolTip(code.toHtmlEscaped());
-    thumbnail(m_crop, mark["crop"]);
-    thumbnail(m_fixed, mark["restored"]);
+    m_beforeTitle->setText(last ? "Вход восстановления" : "Участок кадра");
+    m_afterTitle->setText(last ? "После восстановления" : "После гомографии");
+    m_beforeImage = last ? preview(mark["crop"]) : m_canvas->sourceRegion(mark);
+    m_afterImage = preview(mark[last ? "restored" : "crop"]);
+    thumbnail(m_crop, m_beforeImage);
+    thumbnail(m_fixed, m_afterImage);
+    m_beforeZoom->setEnabled(!m_beforeImage.isNull());
+    m_afterZoom->setEnabled(!m_afterImage.isNull());
+    const auto diagnostics = last ? mark["diagnostics"].toObject() : QJsonObject();
+    if (last && mark["index"] != m_frame["index"])
+        m_diagNote->setText("Ответ относится к другому кадру. Слева показан текущий поток.");
+    else if (diagnostics.isEmpty())
+        m_diagNote->clear();
+    else
+        m_diagNote->setText(QString("%1  ·  вход %2×%3  ·  выход %4×%5  ·  предобработка %6 мс  ·  сеть %7 мс  ·  сетка %8 мс")
+                                .arg(diagnostics["grid_note"].toString())
+                                .arg(diagnostics["input_width"].toInt())
+                                .arg(diagnostics["input_height"].toInt())
+                                .arg(diagnostics["output_width"].toInt())
+                                .arg(diagnostics["output_height"].toInt())
+                                .arg(diagnostics["preprocess_ms"].toInteger())
+                                .arg(diagnostics["inference_ms"].toInteger())
+                                .arg(diagnostics["grid_ms"].toInteger()));
+    m_diagNote->setVisible(!m_diagNote->text().isEmpty());
     const auto times = mark["timings"].toObject();
     int i = 0;
     for (const auto *key : {"prepare_us", "detect_us", "rectify_us", "decode_us", "rpc_us", "reread_us"})

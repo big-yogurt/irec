@@ -16,6 +16,8 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPushButton>
+#include <QDoubleSpinBox>
+#include <QListWidget>
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -29,6 +31,7 @@ AdminPanel::AdminPanel(ApiClient *client, QWidget *parent)
     grid->setColumnStretch(0,1);
     grid->setColumnStretch(1,1);
     setupCameras();
+    setupTraining();
     setupKeys();
     setupModels();
     setupBackups();
@@ -42,10 +45,13 @@ void AdminPanel::setupCameras()
     m_cameras = new QComboBox;
     auto *showFrame = new QPushButton("Открыть контрольный кадр");
     auto *disable = new QPushButton("Деактивировать камеру");
+    auto *edit = new QPushButton("Изменить адрес и темп");
     auto *add = new QPushButton("Добавить источник");
     add->setObjectName("primary");
     disable->setObjectName("danger");
     form->addRow(add);
+    form->addRow(edit);
+    connect(edit, &QPushButton::clicked, this, &AdminPanel::editSource);
     connect(add, &QPushButton::clicked, this, &AdminPanel::addSource);
     form->addRow("Камера", m_cameras);
     form->addRow(showFrame);
@@ -55,11 +61,14 @@ void AdminPanel::setupCameras()
     connect(m_client, &ApiClient::camerasFetched, this, [this](const QJsonArray &cameras)
     {
         const auto selected = m_cameras->currentData();
+        m_cameraRows.clear();
         m_cameras->clear();
         for (const auto &entry : cameras)
         {
             const auto camera = entry.toObject();
-            m_cameras->addItem(camera["display_name"].toString(), camera["external_id"].toString());
+            const auto id = camera["external_id"].toString();
+            m_cameraRows.insert(id, camera);
+            m_cameras->addItem(camera["display_name"].toString(), id);
         }
         const int position = m_cameras->findData(selected);
         if (position >= 0) m_cameras->setCurrentIndex(position);
@@ -137,6 +146,127 @@ void AdminPanel::setupCameras()
         if (dialog.exec() == QDialog::Accepted)
             m_client->calibrateCamera(id, {x->value(), y->value(), width->value(), height->value()});
     });
+}
+
+void AdminPanel::editSource()
+{
+    const auto id = m_cameras->currentData().toString();
+    const auto camera = m_cameraRows.value(id);
+    if (id.isEmpty() || camera.isEmpty())
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle("Адрес и темп");
+    auto *form = new QFormLayout(&dialog);
+    auto *address = new QLineEdit(camera["address"].toString());
+    address->setEchoMode(camera["address"].toString().contains('@') ? QLineEdit::Password : QLineEdit::Normal);
+    auto *process = new QDoubleSpinBox;
+    auto *stream = new QDoubleSpinBox;
+    process->setRange(0, 60);
+    stream->setRange(0, 120);
+    process->setSpecialValueText("без изменения");
+    stream->setSpecialValueText("без изменения");
+    process->setValue(camera["process_fps"].toDouble());
+    stream->setValue(camera["stream_fps"].toDouble());
+    form->addRow("Адрес", address);
+    form->addRow("Кадров обработки в секунду", process);
+    form->addRow("Кадров потока в секунду", stream);
+    form->addRow(new QLabel("Пароль в адресе не показывается и не стирается, если поле оставить прежним. Смена адреса сбрасывает калибровку."));
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_client->updateCamera(id, camera["revision"].toInt(1), address->text(), process->value(), stream->value());
+}
+
+void AdminPanel::setupTraining()
+{
+    auto *group = new QGroupBox("Обучение");
+    auto *form = new QFormLayout(group);
+    auto *target = new QComboBox;
+    target->addItem("Детектор", "detector");
+    target->addItem("Восстановление", "recovery");
+    auto *mode = new QComboBox;
+    mode->addItem("С нуля", "scratch");
+    mode->addItem("Дообучение", "finetune");
+    auto *epochs = new QComboBox;
+    epochs->addItem("1", 1);
+    epochs->addItem("2", 2);
+    epochs->addItem("5", 5);
+    auto *jobs = new QListWidget;
+    auto *prepare = new QPushButton("Подготовить учебный набор");
+    auto *start = new QPushButton("Запустить");
+    start->setObjectName("primary");
+    auto *cancel = new QPushButton("Отменить выбранное");
+    auto *publish = new QPushButton("В реестр кандидатов");
+    form->addRow("Модель", target);
+    form->addRow("Режим", mode);
+    form->addRow("Эпохи", epochs);
+    form->addRow(prepare);
+    form->addRow(start);
+    form->addRow(jobs);
+    form->addRow(cancel);
+    form->addRow(publish);
+    static_cast<QGridLayout *>(layout())->addWidget(group, 2, 0, 1, 2);
+    connect(prepare, &QPushButton::clicked, this, [this, target] {
+        m_datasetTarget = target->currentData().toString();
+        m_client->createTrainingDataset(m_datasetTarget, "Проверочный набор");
+    });
+    connect(m_client, &ApiClient::trainingDatasetCreated, this, [this](const QJsonObject &dataset) {
+        m_datasetId = dataset["id"].toString();
+        QMessageBox::information(this, "Набор", QString("Примеров: %1").arg(dataset["example_count"].toInt()));
+    });
+    connect(start, &QPushButton::clicked, this, [this, mode, epochs, jobs] {
+        if (m_datasetId.isEmpty())
+        {
+            QMessageBox::warning(this, "Обучение", "Сначала подготовьте набор.");
+            return;
+        }
+        qint64 fromJob = 0;
+        if (mode->currentData().toString() == "finetune")
+        {
+            if (const auto *item = jobs->currentItem())
+                fromJob = item->data(Qt::UserRole).toLongLong();
+        }
+        m_client->createTrainingJob(m_datasetId, m_datasetTarget, mode->currentData().toString(),
+                                    epochs->currentData().toInt(), fromJob);
+    });
+    connect(m_client, &ApiClient::trainingJobsFetched, this, [jobs](const QJsonArray &rows) {
+        jobs->clear();
+        for (const auto &row : rows)
+        {
+            const auto job = row.toObject();
+            auto *item = new QListWidgetItem(QString("%1  %2  %3/%4  %5")
+                                                 .arg(job["id"].toInteger())
+                                                 .arg(job["state"].toString())
+                                                 .arg(job["epoch"].toInt())
+                                                 .arg(job["epochs"].toInt())
+                                                 .arg(job["target"].toString()));
+            item->setData(Qt::UserRole, job["id"].toInteger());
+            jobs->addItem(item);
+        }
+    });
+    connect(cancel, &QPushButton::clicked, this, [this, jobs] {
+        const auto *item = jobs->currentItem();
+        if (!item)
+            return;
+        if (QMessageBox::question(this, "Отмена", "Остановить выбранное обучение?") == QMessageBox::Yes)
+            m_client->cancelTrainingJob(item->data(Qt::UserRole).toLongLong());
+    });
+    connect(publish, &QPushButton::clicked, this, [this, jobs] {
+        const auto *item = jobs->currentItem();
+        if (!item)
+            return;
+        if (QMessageBox::question(this, "Реестр",
+                                  "Добавить готовый ONNX в кандидаты? Рабочая модель не включится сама.")
+            != QMessageBox::Yes)
+            return;
+        m_client->publishTrainingJob(item->data(Qt::UserRole).toLongLong());
+    });
+    auto *timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, m_client, &ApiClient::fetchTrainingJobs);
+    timer->start(2000);
 }
 
 void AdminPanel::setupKeys()
