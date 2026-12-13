@@ -303,3 +303,31 @@ async fn startup_reconciliation_preserves_unknown_files_and_fails_closed() {
         .unwrap();
     assert_eq!(std::fs::read(saved.path()).unwrap(), b"unreferenced");
 }
+
+#[tokio::test]
+async fn usb_source_is_admin_only_and_persists_capture_options() {
+    let f = Fixture::new(None).await;
+    let camera = format!("usb-{}", Uuid::new_v4());
+    let path = "/api/cameras";
+    assert!(f.get(path, &f.admin).await["usb_devices"].is_array());
+    assert!(f.get("/api/cameras?usb_modes=true", &f.admin).await["usb_modes"].is_object());
+    assert!(f.get(path, &f.engineer).await.get("usb_devices").is_none());
+    let address = "/dev/video2?size=640x480&fps=30";
+    let body = |address: &str| json!({"external_id": camera, "kind":"usb","address":address});
+    f.post(path, &f.engineer, body(address), StatusCode::FORBIDDEN)
+        .await;
+    f.post(
+        path,
+        &f.admin,
+        body("/etc/passwd"),
+        StatusCode::UNPROCESSABLE_ENTITY,
+    )
+    .await;
+    f.post(path, &f.admin, body(address), StatusCode::CREATED)
+        .await;
+    assert!(f.repo.source_addresses().await.unwrap().contains(&(
+        camera,
+        "usb".into(),
+        address.into()
+    )));
+}

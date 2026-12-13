@@ -22,7 +22,7 @@ thiserror = "2"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "signal", "time", "process", "net"] }
+tokio = { version = "1", features = ["rt-multi-thread", "io-util", "macros", "sync", "signal", "time", "process", "net"] }
 prost = "0.13"
 # tonic с отключёнными server/router фичами — они тянут axum 0.7,
 # который конфликтует с нашим axum 0.8. Нужны только channel+codegen для клиента.

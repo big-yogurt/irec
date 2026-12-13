@@ -827,6 +827,16 @@
           "cameras"
         ],
         "properties": {
+          "usb_modes": {
+            "type": "object",
+            "additionalProperties": {"type":"object","additionalProperties":{"type":"array","items":{"type":"integer"}}},
+            "description": "Устройство, разрешение и список поддерживаемых целых FPS"
+          },
+          "usb_devices": {
+            "type": "array",
+            "description": "Устройства V4L2 на сервере. Только для администратора без ограничения камер.",
+            "items": { "type": "string" }
+          },
           "cameras": {
             "type": "array",
             "items": {
@@ -1678,6 +1688,9 @@
     "/api/cameras": {
       "get": {
         "summary": "Прочитать список камер и режимы",
+        "parameters": [
+          {"in":"query","name":"usb_modes","schema":{"type":"boolean","default":false},"description":"Опросить режимы V4L2 для администратора"}
+        ],
         "responses": {
           "200": {
             "description": "Операция выполнена",
@@ -1773,7 +1786,8 @@
                   "kind": {
                     "enum": [
                       "rtsp",
-                      "gige"
+                      "gige",
+                      "usb"
                     ]
                   },
                   "display_name": {
@@ -1785,7 +1799,7 @@
                   "address": {
                     "type": "string",
                     "maxLength": 2048,
-                    "description": "RTSP без авторизации и query либо IPv4 GigE. Без адреса обновляются только метаданные."
+                    "description": "RTSP без авторизации и query, IPv4 GigE или /dev/videoN для USB. Для USB адрес обязателен, например /dev/video0?size=640x480&fps=30."
                   }
                 },
                 "required": [

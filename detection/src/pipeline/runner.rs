@@ -126,7 +126,7 @@ impl Pipeline {
                 .iter()
                 .map(|camera| camera.id().to_owned())
                 .collect();
-            let mut sources = Vec::new();
+            let mut sources = std::collections::HashMap::new();
             let mut refresh = tokio::time::interval(Duration::from_secs(3));
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
@@ -134,6 +134,16 @@ impl Pipeline {
                 let Ok(profiles) = repo.source_addresses().await else {
                     continue;
                 };
+                // Drop the capture handle when an API source is deactivated.
+                // This releases exclusive V4L2 devices for other applications.
+                sources.retain(|id, _| {
+                    let keep = profiles.iter().any(|(key, _, _)| key == id);
+                    if !keep {
+                        active.remove(id);
+                    }
+                    keep
+                });
+                handles.retain(|worker| !worker.is_finished());
                 for (id, kind, address) in profiles {
                     if active.contains(&id) {
                         continue;
@@ -153,8 +163,8 @@ impl Pipeline {
                                 .await?,
                         );
                     }
-                    active.insert(id);
-                    sources.push(source);
+                    active.insert(id.clone());
+                    sources.insert(id, source);
                 }
             }
         }
@@ -176,6 +186,7 @@ impl Pipeline {
     ) -> Result<tokio::task::JoinHandle<()>> {
         let (kind, timeout_ms) = match camera {
             CameraConfig::Rtsp(config) => ("rtsp", config.read_timeout_ms),
+            CameraConfig::Usb(_) => ("usb", 5000),
             CameraConfig::Gige(config) => ("gige", config.read_timeout_ms),
         };
         self.camera_control.add_source(

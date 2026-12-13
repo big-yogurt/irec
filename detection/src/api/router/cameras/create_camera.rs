@@ -37,7 +37,8 @@ pub(in crate::api::router) async fn create_camera(
         return forbidden(&request_id);
     }
 
-    if !matches!(body.kind.as_str(), "rtsp" | "gige")
+    if !matches!(body.kind.as_str(), "rtsp" | "gige" | "usb")
+        || (body.kind == "usb" && body.address.is_none())
         || body.external_id.trim().is_empty()
         || body.external_id.len() > 128
         || body.external_id.contains(['/', '?', '#'])
@@ -46,7 +47,7 @@ pub(in crate::api::router) async fn create_camera(
         return error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "INVALID_PARAM",
-            "проверьте идентификатор и тип камеры (rtsp или gige)",
+            "проверьте идентификатор и тип камеры (rtsp, gige или usb)",
             &request_id,
         );
     }
@@ -67,7 +68,7 @@ pub(in crate::api::router) async fn create_camera(
             return error_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "INVALID_PARAM",
-                "ожидается адрес RTSP без пароля и параметров либо IPv4 камеры GigE",
+                "ожидается адрес RTSP без пароля и параметров либо IPv4 камеры GigE или /dev/videoN для USB",
                 &request_id,
             );
         }

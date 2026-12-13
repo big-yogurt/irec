@@ -173,6 +173,11 @@ impl Settings {
                     "camera IDs must be unique and nonempty".into(),
                 ));
             }
+            if let CameraConfig::Usb(config) = camera
+                && !config.valid()
+            {
+                return Err(crate::error::AppError::Config("invalid USB profile".into()));
+            }
             if let CameraConfig::Gige(config) = camera
                 && config.enabled
                 && (config.read_timeout_ms == 0 || config.reconnect_delay_ms == 0)
@@ -237,7 +242,7 @@ mod camera;
 mod processing;
 mod runtime;
 
-pub use camera::{CameraConfig, GigeConfig, RtspConfig};
+pub use camera::{CameraConfig, GigeConfig, RtspConfig, UsbConfig};
 pub use processing::{DetectConfig, NormConfig, RecognitionConfig, RectificationConfig};
 pub use runtime::{
     MonitoringConfig, PipelineConfig, RecoveryIdentity, RecoveryTls, RestoreConfig, WebSocketConfig,

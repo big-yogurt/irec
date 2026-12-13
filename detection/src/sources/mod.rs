@@ -1,4 +1,4 @@
-//! Источники кадров: адаптеры RTSP и GigE Vision.
+//! Источники кадров: адаптеры RTSP, USB и GigE Vision.
 //! Выдают Frame с временем и идентификатором камеры,
 //! управляют режимами частоты обработки (холодный/горячий).
 mod base;
@@ -10,3 +10,7 @@ pub use base::{CamPace, Camera, FrameReceiver, FrameSender, Stop};
 pub use manager::{CamStream, Cameras, CamerasHandle};
 mod control;
 pub use control::{CameraControl, ControlFrame};
+mod usb;
+pub use usb::usb_devices;
+mod usb_modes;
+pub use usb_modes::usb_modes;

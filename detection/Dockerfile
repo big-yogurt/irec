@@ -20,7 +20,7 @@ FROM debian:trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    libssl3 postgresql-client python3 \
+    libssl3 ffmpeg v4l-utils postgresql-client python3 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

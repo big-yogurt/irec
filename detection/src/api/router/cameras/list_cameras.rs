@@ -14,7 +14,14 @@ use axum::response::Response;
 use serde_json::json;
 use std::sync::Arc;
 
+#[derive(serde::Deserialize)]
+pub(in crate::api::router) struct CameraQuery {
+    #[serde(default)]
+    usb_modes: bool,
+}
+
 pub(in crate::api::router) async fn list_cameras(
+    crate::api::input::ApiQuery(query): crate::api::input::ApiQuery<CameraQuery>,
     State(state): State<Arc<AppState>>,
     Extension(role): Extension<AuthRole>,
     Extension(request_id): Extension<RequestId>,
@@ -47,7 +54,16 @@ pub(in crate::api::router) async fn list_cameras(
                     value
                 })
                 .collect::<Vec<_>>();
-            Json(json!({ "cameras": cameras })).into_response()
+            let mut result = json!({ "cameras": cameras });
+            if check_role(&role, Operation::ConfigureCameras).is_some() && role.0.cameras.is_none()
+            {
+                let nodes = crate::sources::usb_devices();
+                if query.usb_modes {
+                    result["usb_modes"] = json!(crate::sources::usb_modes(&nodes).await);
+                }
+                result["usb_devices"] = json!(nodes);
+            }
+            Json(result).into_response()
         }
         Err(err) => internal_error("ошибка чтения камер", &request_id, &err),
     }

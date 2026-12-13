@@ -7,6 +7,7 @@ use super::defaults;
 pub enum CameraConfig {
     Rtsp(RtspConfig),
     Gige(GigeConfig),
+    Usb(UsbConfig),
 }
 
 impl CameraConfig {
@@ -14,6 +15,7 @@ impl CameraConfig {
         match self {
             CameraConfig::Rtsp(c) => &c.id,
             CameraConfig::Gige(c) => &c.id,
+            CameraConfig::Usb(c) => &c.id,
         }
     }
 
@@ -21,6 +23,7 @@ impl CameraConfig {
         match self {
             CameraConfig::Rtsp(c) => c.enabled,
             CameraConfig::Gige(c) => c.enabled,
+            CameraConfig::Usb(c) => c.enabled,
         }
     }
 }
@@ -114,6 +117,7 @@ impl CameraConfig {
                     ..Default::default()
                 }))
             }
+            "usb" => Some(Self::Usb(UsbConfig::parse(id, address)?)),
             "gige" => {
                 let ip: std::net::Ipv4Addr = address.parse().ok()?;
                 if ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast() {
@@ -129,5 +133,67 @@ impl CameraConfig {
             }
             _ => None,
         }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UsbConfig {
+    pub id: String,
+    pub device: String,
+    pub size: Option<String>,
+    pub fps: Option<u16>,
+    pub enabled: bool,
+}
+
+impl UsbConfig {
+    // Only canonical V4L2 nodes are accepted. Never pass a URL or arbitrary path to FFmpeg.
+    pub fn valid(&self) -> bool {
+        self.device
+            .strip_prefix("/dev/video")
+            .and_then(|n| n.parse::<u16>().ok())
+            .is_some_and(|n| self.device == format!("/dev/video{n}"))
+            && matches!(
+                self.size.as_deref(),
+                None | Some("320x240" | "640x480" | "800x600" | "1280x720" | "1920x1080")
+            )
+            && self.fps.is_none_or(|f| (1..=120).contains(&f))
+    }
+
+    fn parse(id: &str, address: &str) -> Option<Self> {
+        let mut parts = address.split('?');
+        let mut cfg = Self {
+            id: id.into(),
+            device: parts.next()?.into(),
+            size: None,
+            fps: None,
+            enabled: true,
+        };
+        if let Some(query) = parts.next() {
+            for pair in query.split('&') {
+                match pair.split_once('=')? {
+                    ("size", s) if cfg.size.is_none() => cfg.size = Some(s.into()),
+                    ("fps", f) if cfg.fps.is_none() => cfg.fps = Some(f.parse().ok()?),
+                    _ => return None,
+                }
+            }
+        }
+        (parts.next().is_none() && cfg.valid()).then_some(cfg)
+    }
+}
+
+#[test]
+fn usb_profiles_are_restricted_to_video_nodes() {
+    for s in ["/dev/video0", "/dev/video12?size=640x480&fps=30"] {
+        assert!(CameraConfig::from_address("test", "usb", s).is_some());
+    }
+    for s in [
+        "0",
+        "/dev/video1/../sda",
+        "/dev/video0?fps=0",
+        "/dev/video0?size=1x1",
+        "/dev/video0?fps=25&fps=30",
+        "file:///dev/video0",
+    ] {
+        assert!(CameraConfig::from_address("test", "usb", s).is_none());
     }
 }
