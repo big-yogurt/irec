@@ -47,7 +47,30 @@ uv pip install --python .venv-workbench/bin/python -r requirements.txt
 cd ../../detection
 ```
 
-Если доступны только веса детектора, пропустите этот шаг и явно добавьте
+### Запуск на старых процессорах x86-64
+
+Если при загрузке модели процесс завершается с `SIGILL` внутри ONNX Runtime,
+проверьте совместимость сборки с процессором. На Linux можно использовать
+библиотеку из доверенного окружения восстановления. Из каталога `detection`
+выполните следующие команды.
+
+```sh
+cargo build --release --locked --bin rdm-vision --features ort/load-dynamic
+export ORT_DYLIB_PATH="$(../cmd/irec/.venv-workbench/bin/python -c '
+from pathlib import Path
+import onnxruntime
+print(next((Path(onnxruntime.__file__).parent / "capi").glob("libonnxruntime.so.*")))
+')"
+./scripts/workbench.py --check
+```
+
+Для этой сборки задавайте `ORT_DYLIB_PATH` при каждом запуске, включая
+`--no-recovery`. При нехватке места на экране попробуйте
+`QT_SCALE_FACTOR=0.82 ./scripts/workbench.py`.
+
+### Режимы запуска
+
+Если доступны только веса детектора, пропустите шаг подготовки восстановления и явно добавьте
 `--no-recovery`. Без этого флага отсутствие модели восстановления прервёт запуск.
 
 | Команда из `detection/` | Результат |
@@ -167,6 +190,17 @@ FFmpeg с V4L2 и доступ процесса к устройству. Для 
    и частоту кадров в режиме «Авто». Подтвердите добавление.
 3. Подождите несколько секунд, выберите камеру и нажмите «Открыть контрольный
    кадр». Проверьте изображение и подтвердите калибровку для запуска обработки.
+
+Для отдельной проверки детектора без БД и восстановления есть утилита
+`scripts/usb_preview.py`. Она использует NumPy, OpenCV и Rust-пример
+`usb_reader`, который при первом запуске собирается через Cargo.
+Укажите локальную модель с входом 256 × 256. Закройте окно клавишей Esc
+перед подключением этой же камеры к Workbench.
+
+```sh
+python scripts/usb_preview.py --model models/best.onnx --camera 0
+python scripts/usb_preview.py --model models/best.onnx --image models/control.png --headless
+```
 
 Одна веб-камера может создать несколько узлов, включая узел метаданных.
 Если кадра нет, закройте другие программы захвата и проверьте доступные
